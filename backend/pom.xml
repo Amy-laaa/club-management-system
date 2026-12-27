@@ -20,6 +20,7 @@
 
     <properties>
         <java.version>8</java.version>
+        <argLine>-Dnet.bytebuddy.experimental=true</argLine>
         <!-- 覆盖 Spring Boot 2.7.18 默认的 1.18.30: 旧版 Lombok 在 JDK 21+ 的 IDEA 构建中报
              ExceptionInInitializerError / TypeTag UNKNOWN, 升级后兼容 JDK 25 -->
         <lombok.version>1.18.48</lombok.version>
@@ -79,6 +80,11 @@
     </dependencies>
 
     <build>
+        <!-- 先构建 Vue 时，Maven 将产物一起收入可执行 JAR。开发时也可单独运行前后端。 -->
+        <resources>
+            <resource><directory>src/main/resources</directory></resource>
+            <resource><directory>../frontend/dist</directory><targetPath>static</targetPath></resource>
+        </resources>
         <plugins>
             <plugin>
                 <groupId>org.springframework.boot</groupId>

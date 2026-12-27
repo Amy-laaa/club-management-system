@@ -29,7 +29,7 @@ export function venueStats() {
 export async function exportStatsCsv() {
   const token = localStorage.getItem('token')
   const res = await fetch('/api/admin/stats/export', {
-    headers: token ? { Authorization: `Bearer ${token}` } : {}
+    headers: token ? { Authorization: `Bearer ${token}` } : {},
   })
   if (!res.ok) throw new Error(`导出失败 (${res.status})`)
   const blob = await res.blob()

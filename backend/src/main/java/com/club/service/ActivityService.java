@@ -1,6 +1,7 @@
 package com.club.service;
 
 import com.club.common.BizException;
+import com.club.security.UserContext;
 import com.club.dto.ActivityCreateDTO;
 import com.club.dto.AuditDTO;
 import com.club.entity.Activity;
@@ -44,6 +45,8 @@ public class ActivityService {
     private static final char[] VOUCHER_CHARS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789".toCharArray();
     private static final SecureRandom RANDOM = new SecureRandom();
 
+    private final MessageService messages;
+    private final BookingService booking;
     private final ActivityMapper activityMapper;
     private final RegistrationMapper registrationMapper;
     private final ClubMapper clubMapper;
@@ -52,7 +55,9 @@ public class ActivityService {
     public ActivityService(ActivityMapper activityMapper,
                            RegistrationMapper registrationMapper,
                            ClubMapper clubMapper,
-                           AuditLogMapper auditLogMapper) {
+                           AuditLogMapper auditLogMapper,MessageService messages,BookingService booking) {
+        this.messages=messages;
+        this.booking=booking;
         this.activityMapper = activityMapper;
         this.registrationMapper = registrationMapper;
         this.clubMapper = clubMapper;
@@ -66,7 +71,7 @@ public class ActivityService {
      */
     @Transactional
     public Long publish(Long operatorId, ActivityCreateDTO dto) {
-        Club club = clubMapper.selectById(dto.getClubId());
+        Club club = clubMapper.lockClub(dto.getClubId());
         if (club == null) {
             throw BizException.notFound("社团不存在");
         }
@@ -79,8 +84,8 @@ public class ActivityService {
         if (!dto.getEndTime().isAfter(dto.getStartTime())) {
             throw BizException.badRequest("结束时间必须晚于开始时间");
         }
-        if (!dto.getSignupDeadline().isBefore(dto.getStartTime())) {
-            throw BizException.badRequest("报名截止时间必须早于活动开始时间");
+        if (!dto.getSignupDeadline().isAfter(LocalDateTime.now()) || !dto.getSignupDeadline().isBefore(dto.getStartTime())) {
+            throw BizException.badRequest("报名截止须晚于现在且早于活动开始");
         }
         // 业务规则: 同社团同一时段最多一场活动(演示口径)
         if (activityMapper.countTimeOverlap(dto.getClubId(), dto.getStartTime(), dto.getEndTime()) > 0) {
@@ -99,7 +104,10 @@ public class ActivityService {
         activity.setSignupDeadline(dto.getSignupDeadline());
         activity.setIntro(dto.getIntro());
         activity.setStatus(dto.getActType() == 1 ? 0 : 1);  // 公开→待审核; 内部→已发布
+        if (activity.getVenueAppId()!=null) booking.validateApproved(activity,operatorId);
         activityMapper.insert(activity);
+        if (activity.getVenueAppId()!=null) booking.bind(activity.getVenueAppId(),activity.getActivityId());
+        if (activity.getStatus()==0) messages.admins("公开活动待审批",activity.getTitle(),"/applyList?tab=activity");
         return activity.getActivityId();
     }
 
@@ -108,8 +116,8 @@ public class ActivityService {
         refreshStatus();      // 惰性推进状态: 到点的活动自动转为进行中/已结束
         if (page < 1) page = 1;
         if (size < 1 || size > 50) size = 10;
-        long total = activityMapper.countPublished(clubId, actType, keyword);
-        List<Activity> rows = activityMapper.selectPublishedPage(clubId, actType, keyword, (page - 1) * size, size);
+        long total = activityMapper.countPublished(UserContext.userId(),clubId, actType, keyword);
+        List<Activity> rows = activityMapper.selectPublishedPage(UserContext.userId(),clubId, actType, keyword, (page - 1) * size, size);
         Map<String, Object> data = new HashMap<String, Object>();
         data.put("total", total);
         data.put("page", page);
@@ -126,6 +134,7 @@ public class ActivityService {
             throw BizException.notFound("活动不存在");
         }
         Map<String, Object> data = new HashMap<String, Object>();
+        requireVisible(activity,UserContext.userId());
         data.put("activity", activity);
         data.put("registeredCount", registrationMapper.countByActivityAndStatus(activityId, 0));
         data.put("checkedInCount", registrationMapper.countByActivityAndStatus(activityId, 1));
@@ -142,7 +151,7 @@ public class ActivityService {
      */
     @Transactional
     public Map<String, Object> signUp(Long activityId, Long userId) {
-        Activity activity = activityMapper.selectById(activityId);
+        Activity activity = activityMapper.lock(activityId);
         if (activity == null) {
             throw BizException.notFound("活动不存在");
         }
@@ -152,10 +161,12 @@ public class ActivityService {
             }
             throw BizException.conflict("活动当前不可报名");
         }
-        if (LocalDateTime.now().isAfter(activity.getSignupDeadline())) {
+        if (!LocalDateTime.now().isBefore(activity.getSignupDeadline())) {
             throw BizException.conflict("已过报名截止时间");
         }
 
+        if (activity.getActType()==0 && activityMapper.isMember(activity.getClubId(),userId)==0)
+            throw BizException.forbidden("仅本社团正式成员可报名内部活动");
         // 已报名/已签到/候补 → 拒绝重复报名(展示已有凭证)
         Registration exist = registrationMapper.selectByActivityAndUser(activityId, userId);
         if (exist != null && (exist.getStatus() == 0 || exist.getStatus() == 1 || exist.getStatus() == 3)) {
@@ -170,12 +181,18 @@ public class ActivityService {
             toStatus = 3;   // 满额 → 候补
         }
 
+        Long queueNo=null;
+        if(toStatus==3) {
+            activityMapper.nextQueue(activityId);
+            queueNo=activityMapper.queueNo(activityId);
+        }
         String voucher = nextVoucherCode();
         Registration reg;
         if (exist != null) {
             // 曾取消过(status=2): 复用记录重新报名, 避免撞唯一键
             reg = exist;
             reg.setStatus(toStatus);
+            reg.setQueueNo(queueNo);
             reg.setVoucherCode(voucher);
             reg.setActivityTitle(activity.getTitle());
             reg.setStartTime(activity.getStartTime());
@@ -190,6 +207,7 @@ public class ActivityService {
             reg.setStartTime(activity.getStartTime());
             reg.setVoucherCode(voucher);
             reg.setStatus(toStatus);
+            reg.setQueueNo(queueNo);
             try {
                 registrationMapper.insert(reg);
             } catch (DuplicateKeyException e) {
@@ -200,7 +218,8 @@ public class ActivityService {
 
         Map<String, Object> data = new HashMap<String, Object>();
         data.put("regId", reg.getRegId());
-        data.put("voucherCode", reg.getVoucherCode());
+        if(toStatus==0) data.put("voucherCode",reg.getVoucherCode());
+        else data.put("position",registrationMapper.waiting(activityId));
         data.put("status", toStatus);
         data.put("waiting", toStatus == 3);
         data.put("message", toStatus == 3 ? "名额已满, 已为您加入候补队列" : "报名成功, 请凭凭证码签到");
@@ -212,7 +231,7 @@ public class ActivityService {
      */
     @Transactional
     public void cancelSignUp(Long activityId, Long userId) {
-        Activity activity = activityMapper.selectById(activityId);
+        Activity activity = activityMapper.lock(activityId);
         if (activity == null) {
             throw BizException.notFound("活动不存在");
         }
@@ -220,14 +239,21 @@ public class ActivityService {
         if (reg == null || reg.getStatus() == 2) {
             throw BizException.conflict("您尚未报名该活动");
         }
-        if (LocalDateTime.now().isAfter(activity.getSignupDeadline())) {
+        if (!LocalDateTime.now().isBefore(activity.getSignupDeadline())) {
             throw BizException.conflict("已过报名截止时间, 不可取消");
         }
+        if (activity.getStatus()!=1) throw BizException.conflict("活动已关闭");
         if (reg.getStatus() == 0) {
             if (registrationMapper.cancelFromRegistered(reg.getRegId()) == 0) {
                 throw BizException.conflict("报名状态已变更, 请刷新");
             }
-            activityMapper.increaseRemain(activityId);   // 名额回补
+            Registration next=registrationMapper.firstWaiting(activityId);
+            if(next==null) {
+                activityMapper.increaseRemain(activityId);
+            } else {
+                if(registrationMapper.promote(next.getRegId())!=1) throw BizException.conflict("候补名单已更新，请重试");
+                messages.send(next.getUserId(),"ACTIVITY","候补成功，已正式报名",activity.getTitle()+"，请查看签到凭证。","/activityDetail?id="+activityId);
+            }
         } else if (reg.getStatus() == 3) {
             if (registrationMapper.cancelFromWaiting(reg.getRegId()) == 0) {
                 throw BizException.conflict("报名状态已变更, 请刷新");
@@ -239,13 +265,17 @@ public class ActivityService {
 
     /** 我的报名记录 */
     public List<Registration> myRegistrations(Long userId) {
-        return registrationMapper.selectMine(userId);
+        List<Registration> mine=registrationMapper.selectMine(userId);
+        for(Registration r:mine) if(r.getStatus()==3 || r.getStatus()==2) r.setVoucherCode(null);
+        return mine;
     }
 
     /** 负责人查看本社团某活动的报名名单(status 可选: 0已报名 1已签到 2已取消 3候补) */
     public List<Registration> registrationsOfActivity(Long activityId, Integer status, Long operatorId) {
         requireActivityLeader(activityId, operatorId);
-        return registrationMapper.selectByActivityAndStatus(activityId, status == null ? 0 : status);
+        List<Registration> rows=registrationMapper.selectByActivityAndStatus(activityId, status == null ? 0 : status);
+        for(Registration r:rows) r.setVoucherCode(null);
+        return rows;
     }
 
     /**
@@ -256,20 +286,21 @@ public class ActivityService {
      */
     @Transactional
     public Map<String, Object> checkIn(Long activityId, String voucherCode, Long operatorId) {
-        Activity activity = activityMapper.selectById(activityId);
+        Activity activity = activityMapper.lock(activityId);
         if (activity == null) {
             throw BizException.notFound("活动不存在");
         }
         requireActivityLeader(activityId, operatorId);
 
+        if(activity.getStatus()==0 || activity.getStatus()==4) throw BizException.conflict("活动不可签到");
         Registration reg = registrationMapper.selectByVoucher(voucherCode);
         if (reg == null) {
-            log.warn("签到失败-凭证无效: activityId={}, voucher={}, operatorId={}", activityId, voucherCode, operatorId);
+            log.warn("签到失败-凭证无效: activityId={}, operatorId={}", activityId, operatorId);
             throw BizException.notFound("凭证无效");
         }
         if (!reg.getActivityId().equals(activityId)) {
-            log.warn("签到失败-凭证不属于本活动: voucher={}, regActivityId={}, pathActivityId={}",
-                    voucherCode, reg.getActivityId(), activityId);
+            log.warn("签到失败-凭证不属于本活动: regActivityId={}, pathActivityId={}",
+                    reg.getActivityId(), activityId);
             throw BizException.conflict("该凭证不属于本活动");
         }
         LocalDateTime now = LocalDateTime.now();
@@ -279,7 +310,7 @@ public class ActivityService {
             throw BizException.conflict("不在签到窗口内(活动开始前 1 小时至结束后 2 小时)");
         }
         if (registrationMapper.checkin(reg.getRegId()) == 0) {
-            log.warn("签到失败-重复核销或状态不符: regId={}, voucher={}", reg.getRegId(), voucherCode);
+            log.warn("签到失败-重复核销或状态不符: regId={}", reg.getRegId());
             throw BizException.conflict("该凭证已核销或状态不允许核销");
         }
         Map<String, Object> data = new HashMap<String, Object>();
@@ -295,10 +326,14 @@ public class ActivityService {
     @Transactional
     public void cancelActivity(Long activityId, Long operatorId) {
         requireActivityLeader(activityId, operatorId);
+        if (!activityMapper.selectById(activityId).getEndTime().isAfter(LocalDateTime.now()))
+            throw BizException.conflict("活动已结束");
         int checkedIn = registrationMapper.countByActivityAndStatus(activityId, 1);
         if (activityMapper.cancelById(activityId) == 0) {
             throw BizException.conflict("活动当前状态不可取消");
         }
+        messages.notifyParticipants(activityId,activityMapper.selectById(activityId).getTitle());
+        booking.release(activityId);
         registrationMapper.cancelAllByActivity(activityId);
         activityMapper.resetRemainAfterCancel(activityId, checkedIn);
     }
@@ -310,7 +345,7 @@ public class ActivityService {
      */
     @Transactional
     public void audit(Long activityId, AuditDTO dto, Long operatorId) {
-        Activity activity = activityMapper.selectById(activityId);
+        Activity activity = activityMapper.lock(activityId);
         if (activity == null) {
             throw BizException.notFound("活动不存在");
         }
@@ -321,6 +356,8 @@ public class ActivityService {
             throw BizException.badRequest("驳回活动时必须填写原因");
         }
         int toStatus = dto.getResult() == 1 ? 1 : 4;    // 通过→已发布; 驳回→已取消
+        if(toStatus==1 && !activity.getSignupDeadline().isAfter(LocalDateTime.now()))
+            throw BizException.conflict("报名截止已过，请驳回后重新发布");
         if (activityMapper.auditFromPending(activityId, toStatus) == 0) {
             throw BizException.conflict("活动状态已变更, 请刷新");
         }
@@ -331,6 +368,8 @@ public class ActivityService {
         logRow.setResult(dto.getResult());
         logRow.setRemark(dto.getRemark());
         auditLogMapper.insert(logRow);
+        if(toStatus==4) booking.release(activityId);
+        messages.result(clubMapper.selectById(activity.getClubId()).getLeaderId(),"ACTIVITY",activity.getTitle(),toStatus==1,dto.getRemark(),"/managedActivities");
     }
 
     /** 社联管理员: 待审核公开活动分页列表 */
@@ -368,16 +407,13 @@ public class ActivityService {
     /** 报名窗口是否开放(前端据此置灰报名按钮) */
     private boolean isSignupOpen(Activity activity) {
         return activity.getStatus() == 1
-                && activity.getRemain() > 0
                 && LocalDateTime.now().isBefore(activity.getSignupDeadline());
     }
 
     /** 校验操作者是该活动所属社团的负责人 */
     private void requireActivityLeader(Long activityId, Long operatorId) {
-        Activity activity = activityMapper.selectById(activityId);
-        if (activity == null) {
-            throw BizException.notFound("活动不存在");
-        }
+        Activity activity = activityMapper.lock(activityId);
+        if (activity == null) throw BizException.notFound("活动不存在");
         Club club = clubMapper.selectById(activity.getClubId());
         if (club == null || !club.getLeaderId().equals(operatorId)) {
             throw BizException.forbidden("仅本社团负责人可操作");
@@ -397,5 +433,20 @@ public class ActivityService {
             sb.append(VOUCHER_CHARS[RANDOM.nextInt(VOUCHER_CHARS.length)]);
         }
         return sb.toString();
+    }
+
+    public void requireVisible(Activity a,Long uid) {
+        if(a==null) throw BizException.notFound("活动不存在");
+        if(a.getStatus()==0 || a.getStatus()==4) {
+            Club c=clubMapper.selectById(a.getClubId());
+            if(uid==null || (!c.getLeaderId().equals(uid) && !"SYS_ADMIN".equals(UserContext.roleCode())
+                    && !"UNION_ADMIN".equals(UserContext.roleCode()))) throw BizException.notFound("活动未开放");
+        }
+        if(a.getActType()==0 && (uid==null || activityMapper.isMember(a.getClubId(),uid)==0))
+            throw BizException.forbidden("仅本社团正式成员可见");
+    }
+    public List<Activity> managed(Long uid) {
+        refreshStatus();
+        return activityMapper.managed(uid);
     }
 }

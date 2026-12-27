@@ -1,25 +1,5 @@
 <template>
   <div class="notice">
-    <!-- 顶栏 -->
-    <header class="topbar">
-      <h1 class="logo">校园社团管理</h1>
-      <nav class="nav">
-        <router-link to="/clubList"><el-button text>社团</el-button></router-link>
-        <router-link to="/activityList"><el-button text>活动</el-button></router-link>
-        <router-link to="/notice"><el-button text>公告</el-button></router-link>
-        <router-link v-if="isAdmin" to="/stats"><el-button text>数据统计</el-button></router-link>
-      </nav>
-      <div class="topbar-right">
-        <template v-if="userStore.isLogin">
-          <span class="welcome">{{ userStore.realName }}</span>
-          <el-button text @click="logout">退出</el-button>
-        </template>
-        <template v-else>
-          <router-link to="/login"><el-button text>登录</el-button></router-link>
-        </template>
-      </div>
-    </header>
-
     <main class="content">
       <div class="page-head">
         <div>
@@ -38,9 +18,16 @@
       <div v-if="scope === '0'" class="club-picker">
         <span class="picker-label">社团：</span>
         <el-select v-model="clubId" style="width: 280px" placeholder="选择社团" @change="reload">
-          <el-option v-for="c in clubOptions" :key="c.clubId" :label="c.clubName || `社团 #${c.clubId}`" :value="c.clubId" />
+          <el-option
+            v-for="c in clubOptions"
+            :key="c.clubId"
+            :label="c.clubName || `社团 #${c.clubId}`"
+            :value="c.clubId"
+          />
         </el-select>
-        <span v-if="clubOptions.length === 0" class="picker-empty">您尚未加入任何社团，暂无社团公告可查看</span>
+        <span v-if="clubOptions.length === 0" class="picker-empty"
+          >您尚未加入任何社团，暂无社团公告可查看</span
+        >
       </div>
 
       <!-- 公告列表 -->
@@ -99,11 +86,26 @@
 
       <!-- 发布公告 -->
       <el-dialog v-model="publishVisible" title="发布公告" width="520px">
-        <el-alert v-if="isAdmin" type="info" :closable="false" style="margin-bottom: 12px"
-          title="社联/系统管理员发布的是全校公告（校级置顶同时最多 3 条）" />
-        <el-alert v-else type="info" :closable="false" style="margin-bottom: 12px"
-          title="社长发布的是本社团公告，仅本社团成员可见" />
+        <el-alert
+          v-if="isAdmin"
+          type="info"
+          :closable="false"
+          style="margin-bottom: 12px"
+          title="社联/系统管理员发布的是全校公告（校级置顶同时最多 3 条）"
+        />
+        <el-alert
+          v-else
+          type="info"
+          :closable="false"
+          style="margin-bottom: 12px"
+          title="社长发布的是本社团公告，仅本社团成员可见"
+        />
         <el-form ref="formRef" :model="form" :rules="rules" label-width="72px">
+          <el-form-item v-if="!isAdmin" label="社团">
+            <el-select v-model="form.clubId"
+              ><el-option v-for="c in managed" :key="c.clubId" :label="c.clubName" :value="c.clubId"
+            /></el-select>
+          </el-form-item>
           <el-form-item label="标题" prop="title">
             <el-input v-model="form.title" maxlength="40" show-word-limit placeholder="不超过 40 个字" />
           </el-form-item>
@@ -149,6 +151,7 @@ const page = ref(1)
 const size = ref(10)
 const loading = ref(false)
 const clubOptions = ref([])
+const managed = computed(() => clubOptions.value.filter((c) => c.memberRole === 'LEADER'))
 
 // 详情
 const detailVisible = ref(false)
@@ -218,7 +221,7 @@ async function openDetail(row) {
 }
 
 function openPublish() {
-  form.value = { title: '', content: '', isPinned: 0 }
+  form.value = { clubId: managed.value[0]?.clubId, title: '', content: '', isPinned: 0 }
   publishVisible.value = true
 }
 
@@ -230,9 +233,16 @@ async function doPublish() {
   }
   publishing.value = true
   try {
-    await publishNotice({ title: form.value.title, content: form.value.content, isPinned: form.value.isPinned })
+    await publishNotice({
+      clubId: form.value.clubId,
+      title: form.value.title,
+      content: form.value.content,
+      isPinned: form.value.isPinned,
+    })
     ElMessage.success('发布成功')
     publishVisible.value = false
+    scope.value = isAdmin.value ? '1' : '0'
+    if (!isAdmin.value) clubId.value = form.value.clubId
     reload()
   } catch (e) {
     // 错误提示由拦截器统一处理
@@ -243,7 +253,7 @@ async function doPublish() {
 
 async function togglePin(row) {
   try {
-    await pinNotice(row.noticeId)          // 不传值 → 按当前状态取反
+    await pinNotice(row.noticeId) // 不传值 → 按当前状态取反
     ElMessage.success(row.isPinned === 1 ? '已取消置顶' : '已置顶')
     loadList()
   } catch (e) {
@@ -253,7 +263,9 @@ async function togglePin(row) {
 
 async function doWithdraw(row) {
   try {
-    await ElMessageBox.confirm(`确定撤回公告「${row.title}」？撤回后不再展示`, '撤回确认', { type: 'warning' })
+    await ElMessageBox.confirm(`确定撤回公告「${row.title}」？撤回后不再展示`, '撤回确认', {
+      type: 'warning',
+    })
   } catch (e) {
     return
   }
@@ -264,11 +276,6 @@ async function doWithdraw(row) {
   } catch (e) {
     // 错误提示由拦截器统一处理
   }
-}
-
-function logout() {
-  userStore.logout()
-  router.push('/login')
 }
 
 onMounted(async () => {
@@ -302,23 +309,6 @@ onMounted(async () => {
   min-height: 100vh;
   background: #f5f7fa;
 }
-.topbar {
-  display: flex;
-  align-items: center;
-  gap: 24px;
-  background: #fff;
-  padding: 0 24px;
-  height: 56px;
-  border-bottom: 1px solid #e4e7ed;
-}
-.logo {
-  font-size: 18px;
-  margin: 0 32px 0 0;
-  color: #409eff;
-}
-.nav { display: flex; gap: 4px; }
-.topbar-right { margin-left: auto; display: flex; align-items: center; gap: 8px; }
-.welcome { color: #606266; font-size: 14px; }
 .content {
   max-width: 1100px;
   margin: 0 auto;
@@ -330,16 +320,28 @@ onMounted(async () => {
   justify-content: space-between;
   margin-bottom: 12px;
 }
-.page-head h2 { margin: 0 0 4px; }
-.tip { color: #909399; font-size: 13px; margin: 0; }
+.page-head h2 {
+  margin: 0 0 4px;
+}
+.tip {
+  color: #909399;
+  font-size: 13px;
+  margin: 0;
+}
 .club-picker {
   display: flex;
   align-items: center;
   gap: 8px;
   margin: 12px 0;
 }
-.picker-label { color: #606266; font-size: 14px; }
-.picker-empty { color: #909399; font-size: 13px; }
+.picker-label {
+  color: #606266;
+  font-size: 14px;
+}
+.picker-empty {
+  color: #909399;
+  font-size: 13px;
+}
 .pager {
   margin-top: 16px;
   justify-content: flex-end;
@@ -351,7 +353,10 @@ onMounted(async () => {
   margin-bottom: 12px;
   flex-wrap: wrap;
 }
-.meta-text { color: #909399; font-size: 13px; }
+.meta-text {
+  color: #909399;
+  font-size: 13px;
+}
 .detail-content {
   font-size: 14px;
   color: #303133;
@@ -364,8 +369,16 @@ onMounted(async () => {
 
 /* 响应式：<768px（文档要求） */
 @media (max-width: 768px) {
-  .content { padding: 16px 12px; }
-  .topbar { padding: 0 12px; gap: 12px; }
-  .page-head { flex-direction: column; gap: 8px; }
+  .content {
+    padding: 16px 12px;
+  }
+  .topbar {
+    padding: 0 12px;
+    gap: 12px;
+  }
+  .page-head {
+    flex-direction: column;
+    gap: 8px;
+  }
 }
 </style>

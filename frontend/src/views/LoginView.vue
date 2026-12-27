@@ -11,27 +11,13 @@
         @keyup.enter="submit"
       >
         <el-form-item label="学号 / 手机号" prop="account">
-          <el-input
-            v-model="form.account"
-            placeholder="请输入学号或手机号"
-            clearable
-          />
+          <el-input v-model="form.account" placeholder="请输入学号或手机号" clearable />
         </el-form-item>
         <el-form-item label="密码" prop="password">
-          <el-input
-            v-model="form.password"
-            type="password"
-            placeholder="请输入密码"
-            show-password
-          />
+          <el-input v-model="form.password" type="password" placeholder="请输入密码" show-password />
         </el-form-item>
         <el-form-item>
-          <el-button
-            type="primary"
-            class="login-btn"
-            :loading="loading"
-            @click="submit"
-          >
+          <el-button type="primary" class="login-btn" :loading="loading" @click="submit">
             登 录
           </el-button>
         </el-form-item>

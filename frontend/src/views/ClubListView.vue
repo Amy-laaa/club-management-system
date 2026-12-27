@@ -1,38 +1,13 @@
 <template>
   <div class="club-list-page">
-    <!-- 顶栏 -->
-    <header class="topbar">
-      <div class="topbar-inner">
-        <h1 class="logo">校园社团管理</h1>
-        <nav class="nav">
-          <router-link to="/clubList" class="active">社团</router-link>
-          <router-link to="/activityList">活动</router-link>
-          <router-link to="/notice">公告</router-link>
-        </nav>
-        <div class="topbar-right">
-          <template v-if="userStore.isLogin">
-            <span class="welcome">{{ userStore.realName }}</span>
-            <router-link to="/myClubs">
-              <el-button text>我的社团</el-button>
-            </router-link>
-            <router-link v-if="userStore.role === 'LEADER'" to="/clubCreate">
-              <el-button text>创建社团</el-button>
-            </router-link>
-            <router-link v-if="userStore.role === 'STUDENT'" to="/leaderApply">
-              <el-button text>申请负责人</el-button>
-            </router-link>
-            <el-button text @click="logout">退出</el-button>
-          </template>
-          <template v-else>
-            <el-button text @click="$router.push('/login')">登录</el-button>
-            <el-button text @click="$router.push('/register')">注册</el-button>
-          </template>
-        </div>
-      </div>
-    </header>
-
     <!-- 主体 -->
     <main class="main">
+      <div class="page-head">
+        <h1>社团广场</h1>
+        <el-button v-if="userStore.role === 'LEADER'" type="primary" @click="router.push('/clubCreate')"
+          >创建社团</el-button
+        >
+      </div>
       <div class="toolbar">
         <el-input
           v-model="keyword"
@@ -65,10 +40,9 @@
           </div>
           <p class="club-intro">{{ club.intro || '暂无简介' }}</p>
           <div class="card-foot">
-            <span class="advisor" v-if="club.advisor">指导老师：{{ club.advisor }}</span>
-            <el-tag v-if="isRecruiting(club)" type="success" size="small" effect="plain">
-              纳新中
-            </el-tag>
+            <span class="subtle">{{ club.memberCount ?? 0 }} 位成员</span>
+            <span class="advisor" v-if="club.advisor">指导老师　{{ club.advisor }}</span>
+            <el-tag v-if="isRecruiting(club)" type="success" size="small" effect="plain"> 纳新中 </el-tag>
           </div>
         </el-card>
 
@@ -141,11 +115,6 @@ function goDetail(clubId) {
   router.push({ path: '/clubDetail', query: { id: clubId } })
 }
 
-function logout() {
-  userStore.clear()
-  router.push('/login')
-}
-
 /** 是否处于纳新期：未过截止时间 */
 function isRecruiting(club) {
   if (!club.recruitDeadline) return true // 空 = 长期纳新
@@ -169,50 +138,6 @@ onMounted(load)
 .club-list-page {
   min-height: 100vh;
   background: #f0f2f5;
-}
-
-/* 顶栏 */
-.topbar {
-  background: #fff;
-  border-bottom: 1px solid #e4e7ed;
-  position: sticky;
-  top: 0;
-  z-index: 10;
-}
-.topbar-inner {
-  max-width: 1100px;
-  margin: 0 auto;
-  padding: 0 24px;
-  height: 56px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-}
-.logo {
-  font-size: 18px;
-  margin: 0 32px 0 0;
-  color: #409eff;
-}
-.nav {
-  display: flex;
-  gap: 16px;
-  flex: 1;
-}
-.nav a {
-  color: #606266;
-  text-decoration: none;
-  font-size: 14px;
-  padding: 4px 0;
-  border-bottom: 2px solid transparent;
-}
-.nav a.active,
-.nav a:hover {
-  color: #409eff;
-  border-bottom-color: #409eff;
-}
-.welcome {
-  margin-right: 12px;
-  color: #606266;
 }
 
 /* 主体 */
@@ -265,7 +190,7 @@ onMounted(load)
 .club-intro {
   flex: 1;
   margin: 12px 0;
-  color: #909399;
+  color: #566c7c;
   font-size: 13px;
   line-height: 1.6;
   display: -webkit-box;
@@ -278,7 +203,7 @@ onMounted(load)
   align-items: center;
   justify-content: space-between;
   font-size: 12px;
-  color: #c0c4cc;
+  color: #596f7c;
 }
 .empty-block {
   grid-column: 1 / -1;

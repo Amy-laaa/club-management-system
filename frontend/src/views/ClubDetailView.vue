@@ -1,12 +1,5 @@
 <template>
   <div class="club-detail-page">
-    <header class="topbar">
-      <div class="topbar-inner">
-        <el-button text @click="$router.back()">← 返回</el-button>
-        <span class="crumb">社团详情</span>
-      </div>
-    </header>
-
     <main v-loading="loading" class="main">
       <el-card v-if="club" shadow="never">
         <!-- 头部：名称 + 分类 + 纳新状态 -->
@@ -27,7 +20,7 @@
               :loading="submitting"
               @click="openApply"
             >
-              申请入社
+              {{ !userStore.isLogin ? '登录后申请' : myStatus === 2 ? '重新申请' : '申请入社' }}
             </el-button>
             <el-tag v-else-if="applied" type="warning" size="large">申请审核中</el-tag>
             <el-tag v-else type="success" size="large">已是成员</el-tag>
@@ -99,9 +92,7 @@
       />
       <template #footer>
         <el-button @click="applyVisible = false">取消</el-button>
-        <el-button type="primary" :loading="submitting" @click="submitApply">
-          提交申请
-        </el-button>
+        <el-button type="primary" :loading="submitting" @click="submitApply"> 提交申请 </el-button>
       </template>
     </el-dialog>
   </div>
@@ -138,7 +129,7 @@ const recruiting = computed(() => {
   return new Date(club.value.recruitDeadline) > new Date()
 })
 
-const applyDisabled = computed(() => !userStore.isLogin || !recruiting.value)
+const applyDisabled = computed(() => !recruiting.value || club.value?.status !== 1)
 
 async function loadClub() {
   loading.value = true
@@ -217,23 +208,6 @@ onMounted(() => {
 .club-detail-page {
   min-height: 100vh;
   background: #f0f2f5;
-}
-.topbar {
-  background: #fff;
-  border-bottom: 1px solid #e4e7ed;
-}
-.topbar-inner {
-  max-width: 900px;
-  margin: 0 auto;
-  padding: 0 24px;
-  height: 56px;
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
-.crumb {
-  color: #909399;
-  font-size: 14px;
 }
 .main {
   max-width: 900px;

@@ -1,48 +1,13 @@
 <template>
   <div class="activity-list-page">
-    <header class="topbar">
-      <div class="topbar-inner">
-        <h1 class="logo">校园活动</h1>
-        <nav class="nav">
-          <router-link to="/clubList">社团</router-link>
-          <router-link to="/activityList" class="active">活动</router-link>
-          <router-link to="/notice">公告</router-link>
-        </nav>
-        <div class="topbar-right">
-          <template v-if="userStore.isLogin">
-            <span class="welcome">{{ userStore.realName }}</span>
-            <router-link to="/myClubs">
-              <el-button text>我的社团</el-button>
-            </router-link>
-            <router-link to="/myRegistrations">
-              <el-button text>我的报名</el-button>
-            </router-link>
-            <router-link v-if="userStore.role === 'LEADER'" to="/checkIn">
-              <el-button text>签到核销</el-button>
-            </router-link>
-            <router-link v-if="userStore.role === 'LEADER'" to="/activityCreate">
-              <el-button text>发布活动</el-button>
-            </router-link>
-            <router-link v-if="userStore.role === 'LEADER'" to="/venueApply">
-              <el-button text>场地申请</el-button>
-            </router-link>
-            <router-link v-if="['UNION_ADMIN','SYS_ADMIN'].includes(userStore.role)" to="/applyList">
-              <el-button text>审批工作台</el-button>
-            </router-link>
-            <router-link v-if="['UNION_ADMIN','SYS_ADMIN'].includes(userStore.role)" to="/stats">
-              <el-button text>数据统计</el-button>
-            </router-link>
-            <el-button text @click="logout">退出</el-button>
-          </template>
-          <template v-else>
-            <el-button text @click="$router.push('/login')">登录</el-button>
-            <el-button text @click="$router.push('/register')">注册</el-button>
-          </template>
+    <main class="main">
+      <div class="page-head">
+        <h1>校园活动</h1>
+        <div v-if="userStore.role === 'LEADER'">
+          <el-button @click="router.push('/managedActivities')">管理活动</el-button
+          ><el-button type="primary" @click="router.push('/activityCreate')">发布活动</el-button>
         </div>
       </div>
-    </header>
-
-    <main class="main">
       <!-- 筛选工具条 -->
       <div class="toolbar">
         <el-select
@@ -83,11 +48,7 @@
             <el-tag :type="actTypeTag(act.actType)" size="small" effect="light">
               {{ act.actType === 1 ? '公开' : '内部' }}
             </el-tag>
-            <el-tag
-              :type="statusTag(act.status).type"
-              size="small"
-              effect="plain"
-            >
+            <el-tag :type="statusTag(act.status).type" size="small" effect="plain">
               {{ statusTag(act.status).text }}
             </el-tag>
           </div>
@@ -102,7 +63,13 @@
               class="remain"
               :class="{ full: act.remain === 0, danger: act.remain > 0 && act.remain <= 3 }"
             >
-              {{ act.remain === 0 ? '已满员 / 候补' : `剩余名额 ${act.remain}` }}
+              {{
+                new Date(act.signupDeadline) <= new Date()
+                  ? '报名已截止'
+                  : act.remain === 0
+                    ? '已满员 / 候补'
+                    : `剩余名额 ${act.remain}`
+              }}
             </span>
             <span class="deadline" v-if="act.signupDeadline">
               截止 {{ formatTime(act.signupDeadline).slice(0, 10) }}
@@ -200,11 +167,6 @@ function goDetail(id) {
   router.push({ path: '/activityDetail', query: { id } })
 }
 
-function logout() {
-  userStore.clear()
-  router.push('/login')
-}
-
 function formatTime(t) {
   if (!t) return ''
   return String(t).replace('T', ' ').slice(0, 16)
@@ -237,49 +199,6 @@ onMounted(() => {
   min-height: 100vh;
   background: #f0f2f5;
 }
-.topbar {
-  background: #fff;
-  border-bottom: 1px solid #e4e7ed;
-  position: sticky;
-  top: 0;
-  z-index: 10;
-}
-.topbar-inner {
-  max-width: 1100px;
-  margin: 0 auto;
-  padding: 0 24px;
-  height: 56px;
-  display: flex;
-  align-items: center;
-  gap: 24px;
-}
-.logo {
-  font-size: 18px;
-  margin: 0 32px 0 0;
-  color: #409eff;
-}
-.nav {
-  display: flex;
-  gap: 16px;
-  flex: 1;
-}
-.nav a {
-  color: #606266;
-  text-decoration: none;
-  font-size: 14px;
-  padding: 4px 0;
-  border-bottom: 2px solid transparent;
-}
-.nav a.active,
-.nav a:hover {
-  color: #409eff;
-  border-bottom-color: #409eff;
-}
-.welcome {
-  margin-right: 12px;
-  color: #606266;
-}
-
 .main {
   max-width: 1100px;
   margin: 0 auto;

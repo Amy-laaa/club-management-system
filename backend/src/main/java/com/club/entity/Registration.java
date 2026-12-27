@@ -37,4 +37,29 @@ public class Registration {
     public void setCheckinTime(LocalDateTime checkinTime) { this.checkinTime = checkinTime; }
     public LocalDateTime getCreatedAt() { return createdAt; }
     public void setCreatedAt(LocalDateTime createdAt) { this.createdAt = createdAt; }
+
+    private Long queueNo;
+    private Integer position;
+    private LocalDateTime signupDeadline;
+    private LocalDateTime endTime;
+    private Integer activityStatus;
+    private Integer reviewed;
+    @com.fasterxml.jackson.annotation.JsonIgnore
+    public Long getQueueNo(){return queueNo;}
+    public void setQueueNo(Long v){queueNo=v;}
+    public Integer getPosition(){return position;}
+    public void setPosition(Integer v){position=v;}
+    public LocalDateTime getSignupDeadline(){return signupDeadline;}
+    public void setSignupDeadline(LocalDateTime v){signupDeadline=v;}
+    public LocalDateTime getEndTime(){return endTime;}
+    public void setEndTime(LocalDateTime v){endTime=v;}
+    public Integer getActivityStatus(){return activityStatus;}
+    public void setActivityStatus(Integer v){activityStatus=v;}
+    public Integer getReviewed(){return reviewed;}
+    public void setReviewed(Integer v){reviewed=v;}
+
+
+    private String realName;
+    public String getRealName(){return realName;}
+    public void setRealName(String v){realName=v;}
 }

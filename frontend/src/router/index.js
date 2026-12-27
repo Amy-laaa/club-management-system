@@ -12,6 +12,21 @@ import { createRouter, createWebHistory } from 'vue-router'
  */
 const routes = [
   {
+    path: '/messages',
+    component: () => import('../views/MessagesView.vue'),
+    meta: { title: '个人消息中心' },
+  },
+  {
+    path: '/handover',
+    component: () => import('../views/HandoverView.vue'),
+    meta: { title: '社团负责人换届' },
+  },
+  {
+    path: '/managedActivities',
+    component: () => import('../views/ManagedActivitiesView.vue'),
+    meta: { title: '管理活动' },
+  },
+  {
     path: '/login',
     name: 'login',
     component: () => import('../views/LoginView.vue'),
@@ -37,7 +52,7 @@ const routes = [
     path: '/clubDetail',
     name: 'clubDetail',
     component: () => import('../views/ClubDetailView.vue'),
-    meta: { title: '社团详情' },
+    meta: { title: '社团详情', anonymous: true },
   },
   {
     path: '/activityList',
@@ -49,7 +64,7 @@ const routes = [
     path: '/activityDetail',
     name: 'activityDetail',
     component: () => import('../views/ActivityDetailView.vue'),
-    meta: { title: '活动详情' },
+    meta: { title: '活动详情', anonymous: true },
   },
   {
     path: '/myRegistrations',

@@ -24,4 +24,7 @@ public class NoticeCreateDTO {
 
     public Integer getIsPinned() { return isPinned; }
     public void setIsPinned(Integer isPinned) { this.isPinned = isPinned; }
+    private Long clubId;
+    public Long getClubId(){return clubId;}
+    public void setClubId(Long v){clubId=v;}
 }

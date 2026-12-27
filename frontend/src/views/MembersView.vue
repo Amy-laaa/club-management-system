@@ -1,20 +1,10 @@
 <template>
   <div class="members-page">
-    <header class="topbar">
-      <div class="topbar-inner">
-        <el-button text @click="$router.push('/myClubs')">← 我的社团</el-button>
-        <span class="crumb">成员管理</span>
-        <div class="topbar-right">
-          <span class="welcome">{{ userStore.realName }}</span>
-          <router-link v-if="clubId" to="/memberAudit">
-            <el-button text>入社审批</el-button>
-          </router-link>
-        </div>
-      </div>
-    </header>
-
     <main v-loading="loading" class="main">
-      <el-empty v-if="!loading && leaderClubs.length === 0" description="您还不是社团负责人，暂无可管理的社团">
+      <el-empty
+        v-if="!loading && leaderClubs.length === 0"
+        description="您还不是社团负责人，暂无可管理的社团"
+      >
         <el-button type="primary" @click="$router.push('/myClubs')">查看我的社团</el-button>
       </el-empty>
 
@@ -28,7 +18,7 @@
               :value="c.clubId"
             />
           </el-select>
-          <el-tag type="danger" effect="plain">我的角色：社长（LEADER）</el-tag>
+          <el-tag type="danger" effect="plain">社团负责人</el-tag>
         </div>
 
         <!-- 指标卡 -->
@@ -58,9 +48,7 @@
           <div class="block-body">
             <template v-if="pendingTotal > 0">
               当前有 <b>{{ pendingTotal }}</b> 条待审核申请等待处理。
-              通过后申请人立即成为正式成员并写
-              入入社时间；驳回必须填写原因，操作落
-              <span class="mono">t_audit_log</span> 审计表。
+              申请通过后系统记录入社时间。驳回时请填写原因，申请人可以查看反馈。
             </template>
             <template v-else>
               暂无待审核申请。学生可在社团详情页点「申请入社」发起，申请会出现在这里。
@@ -76,8 +64,13 @@
           </div>
 
           <el-table :data="memberRows" v-loading="memberLoading" size="small" border>
-            <el-table-column type="index" label="#" width="50" align="center"
-              :index="(i) => (memberPage - 1) * memberSize + i + 1" />
+            <el-table-column
+              type="index"
+              label="#"
+              width="50"
+              align="center"
+              :index="(i) => (memberPage - 1) * memberSize + i + 1"
+            />
             <el-table-column prop="realName" label="姓名" width="110" />
             <el-table-column label="学号" width="130">
               <template #default="{ row }">{{ maskStudentNo(row.studentNo) }}</template>
@@ -187,8 +180,8 @@ onMounted(async () => {
         leaderClubs.value.map((c) =>
           listPendingMemberships(c.clubId, { page: 1, size: 1 })
             .then((d) => d.total || 0)
-            .catch(() => 0)
-        )
+            .catch(() => 0),
+        ),
       )
       const hit = counts.findIndex((n) => n > 0)
       clubId.value = leaderClubs.value[hit >= 0 ? hit : 0].clubId
@@ -207,31 +200,6 @@ onMounted(async () => {
   min-height: 100vh;
   background: #f0f2f5;
 }
-.topbar {
-  background: #fff;
-  border-bottom: 1px solid #e4e7ed;
-  position: sticky;
-  top: 0;
-  z-index: 10;
-}
-.topbar-inner {
-  max-width: 1000px;
-  margin: 0 auto;
-  padding: 0 24px;
-  height: 56px;
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
-.crumb {
-  color: #909399;
-  font-size: 14px;
-  flex: 1;
-}
-.welcome {
-  color: #606266;
-}
-
 .main {
   max-width: 1000px;
   margin: 0 auto;

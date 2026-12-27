@@ -21,6 +21,15 @@ public class JwtUtil {
     @Value("${club.jwt.expire-minutes}")
     private long expireMinutes;
 
+    @javax.annotation.PostConstruct
+    public void initKey() {
+        if (secret == null || secret.trim().isEmpty()) {
+            byte[] bytes = new byte[32];
+            new java.security.SecureRandom().nextBytes(bytes);
+            secret = java.util.Base64.getEncoder().encodeToString(bytes);
+        }
+    }
+
     public String generate(Long userId, String studentNo, String roleCode) {
         Date now = new Date();
         Date exp = new Date(now.getTime() + expireMinutes * 60_000L);

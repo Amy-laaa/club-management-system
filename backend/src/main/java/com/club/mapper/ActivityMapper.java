@@ -25,22 +25,24 @@ public interface ActivityMapper {
 
     /** 对外可见活动列表(已发布 1 / 进行中 2), 支持社团与标题关键字筛选 */
     @Select("<script>SELECT * FROM t_activity WHERE status IN (1, 2) " +
+            " AND (act_type=1 OR EXISTS(SELECT 1 FROM t_membership m WHERE m.club_id=t_activity.club_id AND m.status=1 AND m.user_id=#{viewer})) " +
             "<if test='clubId != null'> AND club_id = #{clubId}</if>" +
             "<if test='actType != null'> AND act_type = #{actType}</if>" +
             "<if test='keyword != null and keyword.length() > 0'> AND title LIKE CONCAT('%', #{keyword}, '%')</if>" +
-            " ORDER BY start_time DESC LIMIT #{offset}, #{limit}</script>")
-    List<Activity> selectPublishedPage(@Param("clubId") Long clubId,
+            " ORDER BY start_time ASC,activity_id ASC LIMIT #{offset}, #{limit}</script>")
+    List<Activity> selectPublishedPage(@Param("viewer") Long viewer, @Param("clubId") Long clubId,
                                        @Param("actType") Integer actType,
                                        @Param("keyword") String keyword,
                                        @Param("offset") int offset,
                                        @Param("limit") int limit);
 
     @Select("<script>SELECT COUNT(*) FROM t_activity WHERE status IN (1, 2) " +
+            " AND (act_type=1 OR EXISTS(SELECT 1 FROM t_membership m WHERE m.club_id=t_activity.club_id AND m.status=1 AND m.user_id=#{viewer})) " +
             "<if test='clubId != null'> AND club_id = #{clubId}</if>" +
             "<if test='actType != null'> AND act_type = #{actType}</if>" +
             "<if test='keyword != null and keyword.length() > 0'> AND title LIKE CONCAT('%', #{keyword}, '%')</if>" +
             "</script>")
-    long countPublished(@Param("clubId") Long clubId,
+    long countPublished(@Param("viewer") Long viewer, @Param("clubId") Long clubId,
                         @Param("actType") Integer actType,
                         @Param("keyword") String keyword);
 
@@ -102,4 +104,21 @@ public interface ActivityMapper {
     /** 活动取消后把剩余名额回补到"容量 - 已签到人数" */
     @Update("UPDATE t_activity SET remain = capacity - #{checkedIn} WHERE activity_id = #{activityId}")
     int resetRemainAfterCancel(@Param("activityId") Long activityId, @Param("checkedIn") int checkedIn);
+
+    @Select("SELECT * FROM t_activity WHERE activity_id=#{id} FOR UPDATE")
+    Activity lock(Long id);
+
+    @Select("SELECT COUNT(*) FROM t_membership WHERE club_id=#{club} AND user_id=#{uid} AND status=1")
+    int isMember(@Param("club") Long club,@Param("uid") Long uid);
+
+    @Select("SELECT a.* FROM t_activity a JOIN t_club c ON a.club_id=c.club_id "+
+            "WHERE c.leader_id=#{uid} AND c.status=1 ORDER BY a.start_time DESC")
+    List<Activity> managed(Long uid);
+
+    @Update("UPDATE t_activity SET queue_seq=queue_seq+1 WHERE activity_id=#{id}")
+    int nextQueue(Long id);
+
+    @Select("SELECT queue_seq FROM t_activity WHERE activity_id=#{id}")
+    Long queueNo(Long id);
+
 }

@@ -25,8 +25,8 @@ public interface StatsMapper {
     // 维度一: 社团活跃度
     // ------------------------------------------------------------------
 
-    /** 社团总数(不含已注销 status = 2, 含待审核) */
-    @Select("SELECT COUNT(*) FROM t_club WHERE status <> 2")
+    /** 已成立的社团总数 */
+    @Select("SELECT COUNT(*) FROM t_club WHERE status = 1")
     int countClubs();
 
     /**
@@ -35,7 +35,7 @@ public interface StatsMapper {
      */
     @Select("SELECT c.club_id AS clubId, c.club_name AS clubName, " +
             "(SELECT COUNT(*) FROM t_membership m WHERE m.club_id = c.club_id AND m.status = 1) AS memberCount, " +
-            "(SELECT COUNT(*) FROM t_activity a WHERE a.club_id = c.club_id AND a.status <> 4) AS activityCount " +
+            "(SELECT COUNT(*) FROM t_activity a WHERE a.club_id = c.club_id AND a.status IN (1,2,3)) AS activityCount " +
             "FROM t_club c WHERE c.status = 1 ORDER BY c.club_id")
     List<Map<String, Object>> clubActivityRaw();
 
@@ -44,23 +44,19 @@ public interface StatsMapper {
     // ------------------------------------------------------------------
 
     /** 有效活动数(不含已取消/被驳回 status = 4) */
-    @Select("SELECT COUNT(*) FROM t_activity WHERE status <> 4")
+    @Select("SELECT COUNT(*) FROM t_activity WHERE status IN (1,2,3)")
     int countActivities();
 
     /** 指定时间区间内开始的有效活动数(用于「本月活动数」) */
-    @Select("SELECT COUNT(*) FROM t_activity WHERE status <> 4 " +
+    @Select("SELECT COUNT(*) FROM t_activity WHERE status IN (1,2,3) " +
             "AND start_time >= #{from} AND start_time < #{to}")
     int countActivitiesInRange(@Param("from") LocalDateTime from, @Param("to") LocalDateTime to);
 
-    /**
-     * 参与率原料: 已发布及之后(1已发布/2进行中/3已结束)活动的
-     * 「名额合计」与「已签到人数合计」。
-     * 口径(接口契约 3.11): 活动参与率 = 已签到人数 / 名额。
-     */
-    @Select("SELECT IFNULL(SUM(a.capacity), 0) AS totalCapacity, " +
-            "IFNULL(SUM((SELECT COUNT(*) FROM t_registration r " +
-            "            WHERE r.activity_id = a.activity_id AND r.status = 1)), 0) AS totalCheckedIn " +
-            "FROM t_activity a WHERE a.status IN (1, 2, 3)")
+    /** 仅计算签到窗口已结束的有效活动，避免未来活动压低到场率。 */
+    @Select("SELECT COALESCE(SUM(a.capacity),0) totalCapacity, "+
+            "COALESCE(SUM((SELECT COUNT(*) FROM t_registration r WHERE r.activity_id=a.activity_id AND r.status IN(0,1))),0) registered, "+
+            "COALESCE(SUM((SELECT COUNT(*) FROM t_registration r WHERE r.activity_id=a.activity_id AND r.status=1)),0) totalCheckedIn "+
+            "FROM t_activity a WHERE a.status IN(1,2,3) AND DATE_ADD(a.end_time,INTERVAL 2 HOUR)<NOW()")
     Map<String, Object> signupRaw();
 
     // ------------------------------------------------------------------
@@ -73,7 +69,7 @@ public interface StatsMapper {
 
     /** 统计窗口内「已通过(status = 1)」的时段占用数, 即使用率的分子 */
     @Select("SELECT COUNT(*) FROM t_venue_application " +
-            "WHERE status = 1 AND use_date BETWEEN #{from} AND #{to}")
+            "WHERE status = 1 AND venue_id IN (SELECT venue_id FROM t_venue WHERE status=1) AND use_date BETWEEN #{from} AND #{to}")
     int countApprovedSlots(@Param("from") LocalDate from, @Param("to") LocalDate to);
 
     /** 各场地在统计窗口内的已通过时段数(用于场地使用率 TOP 排行) */
@@ -83,4 +79,8 @@ public interface StatsMapper {
             "   AND va.use_date BETWEEN #{from} AND #{to}) AS usedSlots " +
             "FROM t_venue v WHERE v.status = 1 ORDER BY v.venue_id")
     List<Map<String, Object>> venueSlotUsage(@Param("from") LocalDate from, @Param("to") LocalDate to);
+
+    @Select("SELECT COUNT(*) reviewCount,ROUND(AVG(score),1) average,ROUND(AVG(score>=4)*100,1) satisfaction FROM t_review")
+    Map<String,Object> reviewStats();
+
 }

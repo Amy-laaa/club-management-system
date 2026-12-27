@@ -14,6 +14,6 @@ public interface AuditLogMapper {
     @Options(useGeneratedKeys = true, keyProperty = "logId")
     int insert(AuditLog log);
 
-    @Select("SELECT * FROM t_audit_log WHERE biz_type = #{bizType} AND biz_id = #{bizId} ORDER BY created_at DESC")
+    @Select("SELECT * FROM t_audit_log WHERE biz_type = #{bizType} AND biz_id = #{bizId} ORDER BY created_at DESC,log_id DESC")
     java.util.List<AuditLog> selectByBiz(@Param("bizType") String bizType, @Param("bizId") Long bizId);
 }

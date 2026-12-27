@@ -1,45 +1,15 @@
 <template>
   <div class="club-create">
-    <!-- 顶栏 -->
-    <header class="topbar">
-      <h1 class="logo">校园社团管理</h1>
-      <nav class="nav">
-        <router-link to="/clubList"><el-button text>社团</el-button></router-link>
-        <router-link to="/activityList"><el-button text>活动</el-button></router-link>
-        <router-link to="/notice"><el-button text>公告</el-button></router-link>
-      </nav>
-      <div class="topbar-right">
-        <template v-if="userStore.isLogin">
-          <span class="welcome">{{ userStore.realName }}</span>
-          <el-button text @click="logout">退出</el-button>
-        </template>
-        <template v-else>
-          <router-link to="/login"><el-button text>登录</el-button></router-link>
-        </template>
-      </div>
-    </header>
-
     <main class="content">
       <div class="page-head">
-        <h2>创建社团</h2>
-        <p class="tip">提交后进入「待审核」状态，由社联管理员审核通过后正式成立（用例 bu_创建社团）</p>
+        <h2>{{ retryId ? '修改建团申请' : '创建社团' }}</h2>
+        <p class="tip">提交后进入「待审核」状态，由社联管理员审核通过后正式成立。</p>
       </div>
 
       <el-card shadow="never">
-        <el-form
-          ref="formRef"
-          :model="form"
-          :rules="rules"
-          label-width="100px"
-          style="max-width: 640px"
-        >
+        <el-form ref="formRef" :model="form" :rules="rules" label-width="100px" style="max-width: 640px">
           <el-form-item label="社团名称" prop="clubName">
-            <el-input
-              v-model="form.clubName"
-              maxlength="40"
-              show-word-limit
-              placeholder="如：摄影协会"
-            />
+            <el-input v-model="form.clubName" maxlength="40" show-word-limit placeholder="如：摄影协会" />
           </el-form-item>
 
           <el-form-item label="社团类别" prop="category">
@@ -95,12 +65,13 @@
 
 <script setup>
 import { ref, onMounted } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRouter, useRoute } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { useUserStore } from '../stores/user'
 import request from '../api/request'
 
 const router = useRouter()
+const retryId = Number(useRoute().query.id)
 const userStore = useUserStore()
 
 const CATEGORIES = ['学术', '文艺', '体育', '实践', '公益', '科技', '其他']
@@ -113,29 +84,29 @@ const form = ref({
   advisor: '',
   recruitDeadline: null,
   intro: '',
-  charter: ''
+  charter: '',
 })
 
 const rules = {
   clubName: [
     { required: true, message: '请输入社团名称', trigger: 'blur' },
-    { max: 40, message: '不超过 40 字', trigger: 'blur' }
+    { max: 40, message: '不超过 40 字', trigger: 'blur' },
   ],
   category: [{ required: true, message: '请选择社团类别', trigger: 'change' }],
-  advisor: [{ max: 20, message: '不超过 20 字', trigger: 'blur' }]
+  advisor: [{ max: 20, message: '不超过 20 字', trigger: 'blur' }],
 }
 
 async function submit() {
   await formRef.value.validate()
   submitting.value = true
   try {
-    await request.post('/clubs', {
+    await request.post(retryId ? '/clubs/' + retryId + '/resubmit' : '/clubs', {
       clubName: form.value.clubName,
       category: form.value.category,
       advisor: form.value.advisor || null,
       recruitDeadline: form.value.recruitDeadline || null,
       intro: form.value.intro || null,
-      charter: form.value.charter || null
+      charter: form.value.charter || null,
     })
     ElMessage.success('已提交，等待社联审核')
     router.push('/clubList')
@@ -146,12 +117,14 @@ async function submit() {
   }
 }
 
-function logout() {
-  userStore.logout()
-  router.push('/login')
-}
-
-onMounted(() => {
+onMounted(async () => {
+  if (retryId) {
+    const c = await request.get('/clubs/' + retryId)
+    Object.keys(form.value).forEach((k) => {
+      form.value[k] = c[k]
+    })
+    form.value.recruitDeadline = c.recruitDeadline?.replace('T', ' ') || null
+  }
   if (!userStore.isLogin) {
     ElMessage.warning('请先登录')
     router.push('/login')
@@ -164,28 +137,17 @@ onMounted(() => {
   min-height: 100vh;
   background: #f5f7fa;
 }
-.topbar {
-  display: flex;
-  align-items: center;
-  gap: 24px;
-  background: #fff;
-  padding: 0 24px;
-  height: 56px;
-  border-bottom: 1px solid #e4e7ed;
-}
-.logo {
-  font-size: 18px;
-  margin: 0 32px 0 0;
-  color: #409eff;
-}
-.nav { display: flex; gap: 4px; }
-.topbar-right { margin-left: auto; display: flex; align-items: center; gap: 8px; }
-.welcome { color: #606266; font-size: 14px; }
 .content {
   max-width: 900px;
   margin: 0 auto;
   padding: 24px;
 }
-.page-head h2 { margin: 0 0 4px; }
-.tip { color: #909399; font-size: 13px; margin: 0 0 16px; }
+.page-head h2 {
+  margin: 0 0 4px;
+}
+.tip {
+  color: #909399;
+  font-size: 13px;
+  margin: 0 0 16px;
+}
 </style>

@@ -43,4 +43,12 @@ public class Membership {
     public void setRealName(String realName) { this.realName = realName; }
     public String getClubName() { return clubName; }
     public void setClubName(String clubName) { this.clubName = clubName; }
+
+    private String reviewRemark;
+    private Integer clubStatus;
+    public String getReviewRemark(){return reviewRemark;}
+    public void setReviewRemark(String v){reviewRemark=v;}
+    public Integer getClubStatus(){return clubStatus;}
+    public void setClubStatus(Integer v){clubStatus=v;}
+
 }

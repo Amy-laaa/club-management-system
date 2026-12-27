@@ -20,6 +20,10 @@ import java.util.Map;
  */
 @Service
 public class MembershipService {
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.club.mapper.AuditLogMapper logs;
+    @org.springframework.beans.factory.annotation.Autowired
+    private MessageService messages;
 
     private final MembershipMapper membershipMapper;
     private final ClubMapper clubMapper;
@@ -35,7 +39,7 @@ public class MembershipService {
      */
     @Transactional
     public void apply(Long userId, Long clubId, String applyReason) {
-        Club club = clubMapper.selectById(clubId);
+        Club club = clubMapper.lockClub(clubId);
         if (club == null) {
             throw BizException.notFound("社团不存在");
         }
@@ -48,6 +52,8 @@ public class MembershipService {
         if (membershipMapper.countActive(userId, clubId) > 0) {
             throw BizException.conflict("您已申请或已加入该社团, 不可重复申请");
         }
+        messages.send(club.getLeaderId(),"CLUB","新的入社申请",club.getClubName(),"/memberAudit");
+        if(membershipMapper.reapply(clubId,userId,applyReason)==1) return;
         Membership m = new Membership();
         m.setUserId(userId);
         m.setClubId(clubId);
@@ -70,19 +76,27 @@ public class MembershipService {
         if (m.getStatus() != 0) {
             throw BizException.conflict("该申请已被处理");
         }
-        Club club = clubMapper.selectById(m.getClubId());
+        Club club = clubMapper.lockClub(m.getClubId());
         if (club == null || !club.getLeaderId().equals(operatorId)) {
             throw BizException.forbidden("仅社团负责人可审批");
         }
+        if (club.getStatus()!=1 || "LEADER".equals(m.getMemberRole()))
+            throw BizException.conflict("仅可审批已成立社团的普通入社申请");
         if (dto.isRejectWithoutReason()) {
             throw BizException.badRequest("拒绝申请时必须填写原因");
         }
         int toStatus = dto.getResult() == 1 ? 1 : 2;    // 1正式成员 2已拒绝
         LocalDateTime joinedAt = dto.getResult() == 1 ? LocalDateTime.now() : null;
-        int updated = membershipMapper.updateStatusFromPending(membershipId, toStatus, joinedAt);
+        int updated = membershipMapper.updateStatusFromPending(membershipId, toStatus, joinedAt,dto.getRemark());
         if (updated == 0) {
             throw BizException.conflict("申请状态已变更, 请刷新");
         }
+        com.club.entity.AuditLog log=new com.club.entity.AuditLog();
+        log.setBizType("MEMBERSHIP");
+        log.setBizId(membershipId); log.setAuditorId(operatorId);
+        log.setResult(dto.getResult()); log.setRemark(dto.getRemark());
+        logs.insert(log);
+        messages.result(m.getUserId(),"CLUB",club.getClubName()+"入社申请",toStatus==1,dto.getRemark(),"/myClubs");
     }
 
     /** 学生: 我的社团与入社申请 */
@@ -129,5 +143,11 @@ public class MembershipService {
         if (!club.getLeaderId().equals(operatorId)) {
             throw BizException.forbidden("仅社团负责人可操作");
         }
+    }
+
+    public Object history(Long id, Long uid) {
+        Membership m=membershipMapper.selectById(id);
+        if(m==null || !uid.equals(m.getUserId())) throw BizException.notFound("申请不存在");
+        return logs.selectByBiz("MEMBERSHIP",id);
     }
 }

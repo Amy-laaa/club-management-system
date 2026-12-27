@@ -34,7 +34,7 @@ public class LeaderApplyController {
 
     /** 学生提交负责人资格申请 */
     @PostMapping("/leader-applies")
-    public Result<Void> apply(@RequestBody(required = false) LeaderApplyDTO dto) {
+    public Result<Void> apply(@javax.validation.Valid @RequestBody(required = false) LeaderApplyDTO dto) {
         UserContext.CurrentUser user = UserContext.require();
         leaderApplyService.apply(user.getUserId(), dto == null ? null : dto.getReason());
         return Result.ok();

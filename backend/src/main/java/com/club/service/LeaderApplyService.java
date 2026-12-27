@@ -26,6 +26,8 @@ import java.util.Map;
  */
 @Service
 public class LeaderApplyService {
+    @org.springframework.beans.factory.annotation.Autowired
+    private MessageService messages;
 
     private final LeaderApplyMapper leaderApplyMapper;
     private final UserMapper userMapper;
@@ -60,6 +62,7 @@ public class LeaderApplyService {
         a.setReason(reason);
         a.setStatus(0);
         leaderApplyMapper.insert(a);
+        messages.admins("负责人资格申请待审核",reason==null?"请审核申请":reason,"/leaderApply");
     }
 
     /** 学生: 我的申请记录 */
@@ -116,5 +119,6 @@ public class LeaderApplyService {
                 ? "负责人资格申请审批" : dto.getRemark().trim();
         log.setRemark(remark);
         auditLogMapper.insert(log);
+        messages.result(a.getUserId(),"CLUB","负责人资格申请",toStatus==1,dto.getRemark(),"/leaderApply");
     }
 }

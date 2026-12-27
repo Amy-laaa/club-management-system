@@ -1,23 +1,5 @@
 <template>
   <div class="leader-apply-page">
-    <header class="topbar">
-      <div class="topbar-inner">
-        <h1 class="logo">校园社团管理</h1>
-        <nav class="nav">
-          <router-link to="/clubList">社团</router-link>
-          <router-link to="/activityList">活动</router-link>
-          <router-link to="/notice">公告</router-link>
-        </nav>
-        <div class="topbar-right">
-          <span class="welcome">{{ userStore.realName }}</span>
-          <router-link to="/myClubs">
-            <el-button text>我的社团</el-button>
-          </router-link>
-          <el-button text @click="logout">退出</el-button>
-        </div>
-      </div>
-    </header>
-
     <main v-loading="loading" class="main">
       <div class="page-head">
         <h2 class="page-title">社团负责人资格申请</h2>
@@ -38,9 +20,7 @@
           placeholder="请说明申请理由，例如：拟发起成立 XX 社团，已有 X 名同学响应"
         />
         <div class="form-foot">
-          <el-button type="primary" :loading="submitting" @click="submitApply">
-            提交申请
-          </el-button>
+          <el-button type="primary" :loading="submitting" @click="submitApply"> 提交申请 </el-button>
           <span class="hint">已有待审核申请时不可重复提交</span>
         </div>
       </el-card>
@@ -86,11 +66,7 @@
           <el-table-column label="审批时间" width="150">
             <template #default="{ row }">{{ fmt(row.reviewedAt) }}</template>
           </el-table-column>
-          <el-empty
-            v-if="myRows.length === 0"
-            description="暂无申请记录"
-            :image-size="60"
-          />
+          <el-empty v-if="myRows.length === 0" description="暂无申请记录" :image-size="60" />
         </el-table>
       </el-card>
 
@@ -128,9 +104,7 @@
           </el-table-column>
           <el-table-column v-if="adminStatus === 0" label="操作" width="80" fixed="right">
             <template #default="{ row }">
-              <el-button type="primary" size="small" text @click="openAudit(row)">
-                审批
-              </el-button>
+              <el-button type="primary" size="small" text @click="openAudit(row)"> 审批 </el-button>
             </template>
           </el-table-column>
         </el-table>
@@ -150,7 +124,9 @@
     <!-- 审批弹窗 -->
     <el-dialog v-model="auditVisible" title="审批负责人资格申请" width="440px">
       <div v-if="current" class="audit-info">
-        <div><span class="k">申请人</span>{{ current.realName }}（{{ maskStudentNo(current.studentNo) }}）</div>
+        <div>
+          <span class="k">申请人</span>{{ current.realName }}（{{ maskStudentNo(current.studentNo) }}）
+        </div>
         <div><span class="k">申请理由</span>{{ current.reason || '（未填写）' }}</div>
       </div>
       <el-form label-width="80px" class="audit-form">
@@ -170,9 +146,7 @@
           />
         </el-form-item>
       </el-form>
-      <div class="dialog-tip">
-        通过后申请人角色升级为「社团负责人」，即可创建社团。
-      </div>
+      <div class="dialog-tip">通过后申请人角色升级为「社团负责人」，即可创建社团。</div>
       <template #footer>
         <el-button @click="auditVisible = false">取消</el-button>
         <el-button type="primary" :loading="submitting" @click="submitAudit">确定</el-button>
@@ -280,20 +254,17 @@ async function submitAudit() {
 
 function statusTag(status) {
   return (
-    { 0: { text: '待审核', type: 'warning' }, 1: { text: '已通过', type: 'success' }, 2: { text: '已拒绝', type: 'danger' } }[
-      status
-    ] || { text: '未知', type: 'info' }
+    {
+      0: { text: '待审核', type: 'warning' },
+      1: { text: '已通过', type: 'success' },
+      2: { text: '已拒绝', type: 'danger' },
+    }[status] || { text: '未知', type: 'info' }
   )
 }
 
 function fmt(v) {
   if (!v) return '—'
   return String(v).replace('T', ' ').slice(0, 16)
-}
-
-function logout() {
-  userStore.clear()
-  router.push('/login')
 }
 
 onMounted(async () => {
@@ -312,48 +283,6 @@ onMounted(async () => {
   min-height: 100vh;
   background: #f0f2f5;
 }
-.topbar {
-  background: #fff;
-  border-bottom: 1px solid #e4e7ed;
-  position: sticky;
-  top: 0;
-  z-index: 10;
-}
-.topbar-inner {
-  max-width: 1100px;
-  margin: 0 auto;
-  padding: 0 24px;
-  height: 56px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-}
-.logo {
-  font-size: 18px;
-  margin: 0 32px 0 0;
-  color: #409eff;
-}
-.nav {
-  display: flex;
-  gap: 16px;
-  flex: 1;
-}
-.nav a {
-  color: #606266;
-  text-decoration: none;
-  font-size: 14px;
-  padding: 4px 0;
-  border-bottom: 2px solid transparent;
-}
-.nav a:hover {
-  color: #409eff;
-  border-bottom-color: #409eff;
-}
-.welcome {
-  margin-right: 12px;
-  color: #606266;
-}
-
 .main {
   max-width: 1100px;
   margin: 0 auto;

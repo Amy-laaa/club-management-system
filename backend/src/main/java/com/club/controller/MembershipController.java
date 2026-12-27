@@ -71,4 +71,9 @@ public class MembershipController {
         }
         return Result.ok(membershipService.memberList(clubId, user.getUserId(), page, size));
     }
+
+    @GetMapping("/api/memberships/{id}/history")
+    public Result<Object> history(@PathVariable Long id) {
+        return Result.ok(membershipService.history(id,UserContext.require().getUserId()));
+    }
 }

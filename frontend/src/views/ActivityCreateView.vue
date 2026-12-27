@@ -1,24 +1,5 @@
 <template>
   <div class="activity-create">
-    <!-- 顶栏 -->
-    <header class="topbar">
-      <h1 class="logo">校园社团管理</h1>
-      <nav class="nav">
-        <router-link to="/clubList"><el-button text>社团</el-button></router-link>
-        <router-link to="/activityList"><el-button text>活动</el-button></router-link>
-        <router-link to="/notice"><el-button text>公告</el-button></router-link>
-      </nav>
-      <div class="topbar-right">
-        <template v-if="userStore.isLogin">
-          <span class="welcome">{{ userStore.realName }}</span>
-          <el-button text @click="logout">退出</el-button>
-        </template>
-        <template v-else>
-          <router-link to="/login"><el-button text>登录</el-button></router-link>
-        </template>
-      </div>
-    </header>
-
     <main class="content">
       <div class="page-head">
         <h2>发布活动</h2>
@@ -38,32 +19,26 @@
           style="margin-bottom: 16px"
         />
 
-        <el-form
-          ref="formRef"
-          :model="form"
-          :rules="rules"
-          label-width="110px"
-          style="max-width: 680px"
-        >
+        <el-form ref="formRef" :model="form" :rules="rules" label-width="110px" style="max-width: 680px">
           <el-form-item label="所属社团" prop="clubId">
             <el-select v-model="form.clubId" style="width: 100%" placeholder="选择您负责的社团">
-              <el-option
-                v-for="c in myClubs"
-                :key="c.clubId"
-                :label="c.clubName"
-                :value="c.clubId"
-              />
+              <el-option v-for="c in myClubs" :key="c.clubId" :label="c.clubName" :value="c.clubId" />
             </el-select>
           </el-form-item>
 
           <el-form-item label="活动名称" prop="title">
-            <el-input v-model="form.title" maxlength="40" show-word-limit placeholder="如：程序设计之夜" />
+            <el-input
+              v-model="form.title"
+              maxlength="40"
+              show-word-limit
+              placeholder="如：程序设计之夜"
+            />
           </el-form-item>
 
           <el-form-item label="活动类型" prop="actType">
             <el-radio-group v-model="form.actType">
-              <el-radio :label="1">公开（全校可报名，需审核）</el-radio>
-              <el-radio :label="0">内部（仅本社团成员）</el-radio>
+              <el-radio :value="1">公开（全校可报名，需审核）</el-radio>
+              <el-radio :value="0">内部（仅本社团成员）</el-radio>
             </el-radio-group>
           </el-form-item>
 
@@ -101,7 +76,12 @@
           </el-form-item>
 
           <el-form-item label="活动地点" prop="location">
-            <el-input v-model="form.location" maxlength="80" placeholder="如：第一报告厅" />
+            <el-input
+              :readonly="!!form.venueAppId"
+              v-model="form.location"
+              maxlength="80"
+              placeholder="如：第一报告厅"
+            />
           </el-form-item>
 
           <el-form-item label="名额" prop="capacity">
@@ -112,6 +92,7 @@
           <el-form-item label="关联场地申请" prop="venueAppId">
             <el-select
               v-model="form.venueAppId"
+              @change="fillBooking"
               clearable
               style="width: 100%"
               placeholder="选填：关联已通过的场地申请单"
@@ -161,9 +142,9 @@ const userStore = useUserStore()
 
 const loading = ref(false)
 const submitting = ref(false)
-const myClubs = ref([])          // [{clubId, clubName}] 我是负责人的已成立社团
+const myClubs = ref([]) // [{clubId, clubName}] 我是负责人的已成立社团
 const approvedVenueApps = ref([]) // status=1 的场地申请
-const venuesCache = ref([])      // 场地 id→名称
+const venuesCache = ref([]) // 场地 id→名称
 
 const formRef = ref(null)
 const form = ref({
@@ -176,17 +157,25 @@ const form = ref({
   location: '',
   capacity: 50,
   venueAppId: null,
-  intro: ''
+  intro: '',
 })
 
 // 时间交叉校验（与后端规则一致）
 const validateEndAfterStart = (rule, value, callback) => {
-  if (value && form.value.startTime && new Date(value).getTime() <= new Date(form.value.startTime).getTime()) {
+  if (
+    value &&
+    form.value.startTime &&
+    new Date(value).getTime() <= new Date(form.value.startTime).getTime()
+  ) {
     callback(new Error('结束时间必须晚于开始时间'))
   } else callback()
 }
 const validateDeadlineBeforeStart = (rule, value, callback) => {
-  if (value && form.value.startTime && new Date(value).getTime() >= new Date(form.value.startTime).getTime()) {
+  if (
+    value &&
+    form.value.startTime &&
+    new Date(value).getTime() >= new Date(form.value.startTime).getTime()
+  ) {
     callback(new Error('报名截止必须早于开始时间'))
   } else callback()
 }
@@ -195,53 +184,60 @@ const rules = {
   clubId: [{ required: true, message: '请选择所属社团', trigger: 'change' }],
   title: [
     { required: true, message: '请填写活动名称', trigger: 'blur' },
-    { max: 40, message: '不超过 40 字', trigger: 'blur' }
+    { max: 40, message: '不超过 40 字', trigger: 'blur' },
   ],
   actType: [{ required: true, message: '请选择活动类型', trigger: 'change' }],
   startTime: [{ required: true, message: '请选择开始时间', trigger: 'change' }],
   endTime: [
     { required: true, message: '请选择结束时间', trigger: 'change' },
-    { validator: validateEndAfterStart, trigger: 'change' }
+    { validator: validateEndAfterStart, trigger: 'change' },
   ],
   signupDeadline: [
     { required: true, message: '请选择报名截止时间', trigger: 'change' },
-    { validator: validateDeadlineBeforeStart, trigger: 'change' }
+    { validator: validateDeadlineBeforeStart, trigger: 'change' },
   ],
   location: [
     { required: true, message: '请填写活动地点', trigger: 'blur' },
-    { max: 80, message: '不超过 80 字', trigger: 'blur' }
+    { max: 80, message: '不超过 80 字', trigger: 'blur' },
   ],
-  capacity: [{ required: true, message: '请填写名额', trigger: 'change' }]
+  capacity: [{ required: true, message: '请填写名额', trigger: 'change' }],
 }
 
 function venueName(venueId) {
-  const v = venuesCache.value.find(x => x.venueId === venueId)
+  const v = venuesCache.value.find((x) => x.venueId === venueId)
   return v ? v.venueName : `场地 #${venueId}`
 }
 
 async function loadMyClubs() {
   // membership mine 里 role 为 LEADER 且已生效的记录 = 我负责的社团
-  const [memRes, clubRes] = await Promise.all([
-    listMyMemberships(),
-    request.get('/clubs', { params: { page: 1, size: 100 } })
-  ])
-  const clubNameMap = {}
-  for (const c of (clubRes.rows || [])) clubNameMap[c.clubId] = c.clubName
-  myClubs.value = (memRes || [])
-    .filter(m => m.memberRole === 'LEADER' && m.status === 1)
-    .map(m => ({ clubId: m.clubId, clubName: clubNameMap[m.clubId] || `社团 #${m.clubId}` }))
+  const memberships = await listMyMemberships()
+  myClubs.value = (memberships || [])
+    .filter((m) => m.status === 1 && m.clubStatus === 1 && m.memberRole === 'LEADER')
+    .map((m) => ({ clubId: m.clubId, clubName: m.clubName }))
 }
 
+function fillBooking(id) {
+  const app = approvedVenueApps.value.find((v) => v.appId === id)
+  if (!app) return
+  const [from, to] = app.timeSlot.split('-')
+  form.value.location = venueName(app.venueId)
+  form.value.startTime = app.useDate + 'T' + from + ':00'
+  form.value.endTime = app.useDate + 'T' + to + ':00'
+}
 async function loadVenueApps() {
   try {
     const res = await myVenueApplications()
-    approvedVenueApps.value = (res || []).filter(v => v.status === 1)
+    approvedVenueApps.value = (res || []).filter(
+      (v) => v.status === 1 && !v.activityId && v.useDate >= new Date().toLocaleDateString('sv-SE'),
+    )
     // 拉场地名称（需登录接口，失败则显示编号）
     if (approvedVenueApps.value.length) {
       const vRes = await request.get('/venues', { params: { date: approvedVenueApps.value[0].useDate } })
       venuesCache.value = vRes || []
     }
-  } catch (e) { /* 非关键数据 */ }
+  } catch (e) {
+    /* 非关键数据 */
+  }
 }
 
 async function submit() {
@@ -252,20 +248,13 @@ async function submit() {
     if (!payload.venueAppId) payload.venueAppId = null
     if (!payload.intro) payload.intro = null
     await request.post('/activities', payload)
-    ElMessage.success(form.value.actType === 1
-      ? '已提交，等待社联审核后对全校可见'
-      : '内部活动已发布')
+    ElMessage.success(form.value.actType === 1 ? '已提交，等待社联审核后对全校可见' : '内部活动已发布')
     router.push('/activityList')
   } catch (e) {
     // 409: 同社团同时段已有活动等
   } finally {
     submitting.value = false
   }
-}
-
-function logout() {
-  userStore.logout()
-  router.push('/login')
 }
 
 onMounted(async () => {
@@ -288,29 +277,22 @@ onMounted(async () => {
   min-height: 100vh;
   background: #f5f7fa;
 }
-.topbar {
-  display: flex;
-  align-items: center;
-  gap: 24px;
-  background: #fff;
-  padding: 0 24px;
-  height: 56px;
-  border-bottom: 1px solid #e4e7ed;
-}
-.logo {
-  font-size: 18px;
-  margin: 0 32px 0 0;
-  color: #409eff;
-}
-.nav { display: flex; gap: 4px; }
-.topbar-right { margin-left: auto; display: flex; align-items: center; gap: 8px; }
-.welcome { color: #606266; font-size: 14px; }
 .content {
   max-width: 900px;
   margin: 0 auto;
   padding: 24px;
 }
-.page-head h2 { margin: 0 0 4px; }
-.tip { color: #909399; font-size: 13px; margin: 0 0 16px; }
-.hint { color: #909399; font-size: 12px; margin-left: 10px; }
+.page-head h2 {
+  margin: 0 0 4px;
+}
+.tip {
+  color: #909399;
+  font-size: 13px;
+  margin: 0 0 16px;
+}
+.hint {
+  color: #909399;
+  font-size: 12px;
+  margin-left: 10px;
+}
 </style>

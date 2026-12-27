@@ -25,6 +25,8 @@ import java.util.List;
  */
 @Component
 public class AuthInterceptor implements HandlerInterceptor {
+    @org.springframework.beans.factory.annotation.Autowired
+    private com.club.mapper.UserMapper users;
 
     private final JwtUtil jwtUtil;
 
@@ -62,7 +64,7 @@ public class AuthInterceptor implements HandlerInterceptor {
         }
         // 匿名白名单: 浏览接口仅 GET 放行(POST/PUT/DELETE 继续走登录校验)
         boolean isGet = HttpMethod.GET.matches(request.getMethod());
-        if (isGet && ANON_GET_ONLY.stream().anyMatch(p -> pathMatcher.match(p, path))) {
+        if (isGet && request.getHeader("Authorization") == null && ANON_GET_ONLY.stream().anyMatch(p -> pathMatcher.match(p, path))) {
             return true;
         }
 
@@ -76,10 +78,12 @@ public class AuthInterceptor implements HandlerInterceptor {
             writeError(response, 401, "令牌无效或已过期");
             return false;
         }
-        UserContext.set(new UserContext.CurrentUser(
-                jwtUtil.getUserId(claims),
-                String.valueOf(claims.get("studentNo")),
-                jwtUtil.getRole(claims)));
+        com.club.entity.User dbUser = users.selectById(jwtUtil.getUserId(claims));
+        if (dbUser == null || dbUser.getStatus() != 1) {
+            writeError(response, 401, "账户不可用");
+            return false;
+        }
+        UserContext.set(new UserContext.CurrentUser(dbUser.getUserId(), dbUser.getStudentNo(), dbUser.getRoleCode()));
         return true;
     }
 

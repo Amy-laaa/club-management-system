@@ -13,7 +13,7 @@ public class Club {
     private String intro;
     private String charter;
     private String advisor;
-    private Integer status;          // 0待审核 1已成立 2已注销
+    private Integer status;          // 0待审核 1已成立 2已注销 3已驳回
     private LocalDateTime recruitDeadline;
     private LocalDateTime createdAt;
 

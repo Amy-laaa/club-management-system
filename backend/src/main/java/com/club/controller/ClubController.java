@@ -67,4 +67,9 @@ public class ClubController {
         membershipService.apply(user.getUserId(), id, dto.getApplyReason());
         return Result.ok(null);
     }
+
+    @PostMapping("/{id}/resubmit")
+    public Result<Void> resubmit(@PathVariable Long id,@Valid @RequestBody ClubCreateDTO dto) {
+        clubService.resubmit(id,UserContext.require().getUserId(),dto); return Result.ok(null);
+    }
 }

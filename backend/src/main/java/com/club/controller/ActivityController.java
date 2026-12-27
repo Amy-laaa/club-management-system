@@ -130,4 +130,9 @@ public class ActivityController {
         activityService.cancelActivity(id, user.getUserId());
         return Result.ok(null);
     }
+
+    @GetMapping("/api/club/managed-activities")
+    public Result<Object> managed() {
+        return Result.ok(activityService.managed(UserContext.require().getUserId()));
+    }
 }

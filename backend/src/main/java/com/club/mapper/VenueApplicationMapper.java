@@ -9,7 +9,7 @@ import java.util.List;
 /**
  * 场地申请单数据访问。
  * 冲突判定口径: 同一场地 + 同一日期 + 同一时段, 状态为 0待审核 或 1已通过 即视为占用。
- * 唯一键 uk_venue_slot_status(venue_id, use_date, time_slot, status) 作为并发兜底。
+ * 唯一键 uk_slot_live 作为并发兜底。
  */
 @Mapper
 public interface VenueApplicationMapper {
@@ -24,7 +24,7 @@ public interface VenueApplicationMapper {
 
     /** 同场地同日期同时段的有效占用数(0待审 1已通过) */
     @Select("SELECT COUNT(*) FROM t_venue_application " +
-            "WHERE venue_id = #{venueId} AND use_date = #{useDate} AND time_slot = #{timeSlot} " +
+            "WHERE venue_id = #{venueId} AND use_date = #{useDate} AND LEFT(time_slot,5) < RIGHT(#{timeSlot},5) AND RIGHT(time_slot,5) > LEFT(#{timeSlot},5) " +
             "AND status IN (0, 1)")
     int countOccupied(@Param("venueId") Long venueId,
                       @Param("useDate") LocalDate useDate,
@@ -52,4 +52,9 @@ public interface VenueApplicationMapper {
     int updateStatusFromPending(@Param("appId") Long appId,
                                 @Param("toStatus") int toStatus,
                                 @Param("auditRemark") String auditRemark);
+
+    @Select("SELECT * FROM t_venue_application WHERE app_id=#{id} FOR UPDATE")
+    VenueApplication lock(Long id);
+    @Update("UPDATE t_venue_application SET status=3 WHERE app_id=#{id} AND applicant_id=#{uid} AND activity_id IS NULL AND status IN(0,1)")
+    int releaseMine(@Param("id") Long id,@Param("uid") Long uid);
 }

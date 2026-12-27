@@ -140,12 +140,16 @@ public class StatsService {
         Map<String, Object> signup = statsMapper.signupRaw();
         int totalCapacity = toInt(signup == null ? null : signup.get("totalCapacity"));
         int totalCheckedIn = toInt(signup == null ? null : signup.get("totalCheckedIn"));
-        double signupRate = totalCapacity <= 0 ? 0.0 : (double) totalCheckedIn / totalCapacity;
+        int registered = toInt(signup==null ? null : signup.get("registered"));
 
         Map<String, Object> activityStats = new HashMap<String, Object>();
         activityStats.put("total", statsMapper.countActivities());
         activityStats.put("monthCount", statsMapper.countActivitiesInRange(monthStart, nextMonthStart));
-        activityStats.put("avgSignupRate", round(signupRate, 2));
+        activityStats.put("registered",registered);
+        activityStats.put("avgSignupRate",totalCapacity==0?null:round((double) registered/totalCapacity,4));
+        activityStats.put("attendance",registered==0?null:round((double) totalCheckedIn/registered,4));
+        activityStats.put("utilization",totalCapacity==0?null:round((double) totalCheckedIn/totalCapacity,4));
+        activityStats.putAll(statsMapper.reviewStats());
         activityStats.put("capacityTotal", totalCapacity);      // 口径明细, 便于前端展示 "41/53 人"
         activityStats.put("checkedInTotal", totalCheckedIn);
         return activityStats;
@@ -228,11 +232,17 @@ public class StatsService {
         csv.blank();
 
         // ---- 维度二: 活动参与率 ----
-        csv.title("二、活动参与率（已签到人数 / 名额）");
+        csv.title("二、活动效果（比率按签到窗口已结束的活动统计）");
         csv.row("指标", "数值");
         csv.row("活动总数", act.get("total"));
         csv.row("本月活动数", act.get("monthCount"));
-        csv.row("平均报名率", act.get("avgSignupRate"));
+        csv.row("正式报名人数", act.get("registered"));
+        csv.row("报名率", percent(act.get("avgSignupRate")));
+        csv.row("到场率", percent(act.get("attendance")));
+        csv.row("名额利用率", percent(act.get("utilization")));
+        csv.row("评价数",act.get("reviewCount"));
+        csv.row("平均评分",act.getOrDefault("average","暂无数据"));
+        csv.row("满意度",act.get("satisfaction")==null?"暂无数据":act.get("satisfaction")+"%");
         csv.row("名额总数", act.get("capacityTotal"));
         csv.row("已签到人数", act.get("checkedInTotal"));
         csv.blank();
@@ -304,5 +314,9 @@ public class StatsService {
     @SuppressWarnings("unchecked")
     private static List<Map<String, Object>> asList(Object value) {
         return value instanceof List ? (List<Map<String, Object>>) value : null;
+    }
+
+    private String percent(Object value) {
+        return value==null?"暂无数据":String.format(java.util.Locale.ROOT,"%.2f%%",toDouble(value)*100);
     }
 }

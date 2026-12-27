@@ -1,21 +1,8 @@
 <template>
   <div class="member-audit-page">
-    <header class="topbar">
-      <div class="topbar-inner">
-        <el-button text @click="$router.push('/members')">← 成员管理</el-button>
-        <span class="crumb">入社审批</span>
-        <div class="topbar-right">
-          <span class="welcome">{{ userStore.realName }}</span>
-        </div>
-      </div>
-    </header>
-
     <main v-loading="loading" class="main">
       <!-- 不是负责人 -->
-      <el-empty
-        v-if="!authChecked"
-        :description="userStore.isLogin ? '正在加载…' : '请先登录'"
-      />
+      <el-empty v-if="!authChecked" :description="userStore.isLogin ? '正在加载…' : '请先登录'" />
 
       <el-empty v-else-if="leaderClubs.length === 0" description="您还不是社团负责人，无法审批入社申请">
         <el-button type="primary" @click="$router.push('/myClubs')">查看我的社团</el-button>
@@ -40,7 +27,7 @@
           :closable="false"
           show-icon
           title="审批规则"
-          description="仅本社团负责人可审批；通过后申请人立即成为正式成员（写入入社时间），驳回必须填写原因，操作全部落 t_audit_log 审计表。"
+          description="仅本社团负责人可审批。申请通过后自动加入成员名单，驳回时请填写原因。申请人会收到站内消息。"
         />
 
         <el-table v-loading="tableLoading" :data="rows" border stripe class="table">
@@ -51,12 +38,7 @@
             </template>
           </el-table-column>
           <el-table-column prop="realName" label="姓名" width="100" />
-          <el-table-column
-            prop="applyReason"
-            label="申请理由"
-            min-width="220"
-            show-overflow-tooltip
-          >
+          <el-table-column prop="applyReason" label="申请理由" min-width="220" show-overflow-tooltip>
             <template #default="{ row }">{{ row.applyReason || '（未填写）' }}</template>
           </el-table-column>
           <el-table-column label="申请时间" width="160">
@@ -115,9 +97,7 @@
             maxlength="255"
             show-word-limit
             :placeholder="
-              auditForm.result === 0
-                ? '驳回时必填原因（申请人可见）'
-                : '选填，如：欢迎加入，请关注群公告'
+              auditForm.result === 0 ? '驳回时必填原因（申请人可见）' : '选填，如：欢迎加入，请关注群公告'
             "
           />
         </el-form-item>
@@ -199,8 +179,8 @@ async function init() {
         leaderClubs.value.map((c) =>
           listPendingMemberships(c.clubId, { page: 1, size: 1 })
             .then((d) => d.total || 0)
-            .catch(() => 0)
-        )
+            .catch(() => 0),
+        ),
       )
       const hit = counts.findIndex((n) => n > 0)
       clubId.value = leaderClubs.value[hit >= 0 ? hit : 0].clubId
@@ -249,7 +229,7 @@ async function submitAudit() {
     ElMessage.success(
       auditForm.value.result === 1
         ? `已通过，${current.value.realName} 成为「${currentClub.value?.clubName || '本社团'}」正式成员`
-        : '已驳回该申请'
+        : '已驳回该申请',
     )
     loadPending()
   } catch (e) {
@@ -268,31 +248,6 @@ onMounted(init)
   min-height: 100vh;
   background: #f0f2f5;
 }
-.topbar {
-  background: #fff;
-  border-bottom: 1px solid #e4e7ed;
-  position: sticky;
-  top: 0;
-  z-index: 10;
-}
-.topbar-inner {
-  max-width: 1000px;
-  margin: 0 auto;
-  padding: 0 24px;
-  height: 56px;
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
-.crumb {
-  color: #909399;
-  font-size: 14px;
-  flex: 1;
-}
-.welcome {
-  color: #606266;
-}
-
 .main {
   max-width: 1000px;
   margin: 0 auto;

@@ -65,7 +65,7 @@ class ActivitySignUpConcurrencyTest {
         a.setActivityId(ACTIVITY_ID);
         a.setClubId(CLUB_ID);
         a.setTitle("并发抢名额压测活动");
-        a.setActType(0);
+        a.setActType(1);
         a.setCapacity(capacity);
         a.setRemain(capacity);
         a.setStatus(1);                                                  // 已发布, 可报名
@@ -77,7 +77,7 @@ class ActivitySignUpConcurrencyTest {
 
     private static ActivityService newService(ActivityMapper activityMapper, RegistrationMapper registrationMapper) {
         return new ActivityService(activityMapper, registrationMapper,
-                mock(ClubMapper.class), mock(AuditLogMapper.class));
+                mock(ClubMapper.class), mock(AuditLogMapper.class), mock(MessageService.class), mock(BookingService.class));
     }
 
     /** 默认报名的 Mapper: 从未报名过, 插入即成功并回填主键 */
@@ -101,7 +101,7 @@ class ActivitySignUpConcurrencyTest {
         AtomicInteger remain = new AtomicInteger(capacity);
 
         ActivityMapper activityMapper = mock(ActivityMapper.class);
-        when(activityMapper.selectById(ACTIVITY_ID)).thenReturn(publishedActivity(capacity));
+        when(activityMapper.lock(ACTIVITY_ID)).thenReturn(publishedActivity(capacity));
         when(activityMapper.deductRemain(ACTIVITY_ID)).thenAnswer(inv -> {
             // 模拟 UPDATE ... WHERE remain > 0 的原子性: 读出前值 -> CAS 写回
             while (true) {
@@ -146,7 +146,7 @@ class ActivitySignUpConcurrencyTest {
         CyclicBarrier allReadSameValue = new CyclicBarrier(threads);
 
         ActivityMapper activityMapper = mock(ActivityMapper.class);
-        when(activityMapper.selectById(ACTIVITY_ID)).thenReturn(publishedActivity(capacity));
+        when(activityMapper.lock(ACTIVITY_ID)).thenReturn(publishedActivity(capacity));
         when(activityMapper.deductRemain(ACTIVITY_ID)).thenAnswer(inv -> {
             int current = remain.get();                      // 先查
             allReadSameValue.await(5, TimeUnit.SECONDS);
@@ -176,7 +176,7 @@ class ActivitySignUpConcurrencyTest {
     @DisplayName("同一学生重复报名: 命中前置校验, 抛 409 并提示查看已有凭证")
     void shouldRejectDuplicateSignUpByPreCheck() {
         ActivityMapper activityMapper = mock(ActivityMapper.class);
-        when(activityMapper.selectById(ACTIVITY_ID)).thenReturn(publishedActivity(5));
+        when(activityMapper.lock(ACTIVITY_ID)).thenReturn(publishedActivity(5));
 
         Registration existing = new Registration();
         existing.setRegId(9L);
@@ -195,7 +195,7 @@ class ActivitySignUpConcurrencyTest {
     @DisplayName("并发下同一学生双击报名: 前置校验没拦住时, 由唯一键 uk_act_user 兜底抛 409")
     void shouldRejectDuplicateSignUpByUniqueKey() {
         ActivityMapper activityMapper = mock(ActivityMapper.class);
-        when(activityMapper.selectById(ACTIVITY_ID)).thenReturn(publishedActivity(5));
+        when(activityMapper.lock(ACTIVITY_ID)).thenReturn(publishedActivity(5));
         when(activityMapper.deductRemain(ACTIVITY_ID)).thenReturn(1);
 
         RegistrationMapper registrationMapper = mock(RegistrationMapper.class);
@@ -217,7 +217,7 @@ class ActivitySignUpConcurrencyTest {
         pending.setStatus(0);                                        // 公开活动待审核
 
         ActivityMapper activityMapper = mock(ActivityMapper.class);
-        when(activityMapper.selectById(ACTIVITY_ID)).thenReturn(pending);
+        when(activityMapper.lock(ACTIVITY_ID)).thenReturn(pending);
 
         ActivityService service = newService(activityMapper, registrationMapper());
 
@@ -234,7 +234,7 @@ class ActivitySignUpConcurrencyTest {
 
         AtomicInteger deductCalls = new AtomicInteger(0);
         ActivityMapper activityMapper = mock(ActivityMapper.class);
-        when(activityMapper.selectById(ACTIVITY_ID)).thenReturn(expired);
+        when(activityMapper.lock(ACTIVITY_ID)).thenReturn(expired);
         when(activityMapper.deductRemain(ACTIVITY_ID)).thenAnswer(inv -> {
             deductCalls.incrementAndGet();
             return 1;
