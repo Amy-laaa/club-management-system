@@ -28,14 +28,14 @@ public interface ClubDissolveMapper {
 
     /** 该社团是否有已批准待执行的解散申请 */
     @Select("SELECT d.* FROM t_club_dissolve d WHERE d.club_id = #{clubId} AND d.status = 1 " +
-            "ORDER BY d.created_at DESC LIMIT 1")
+            "ORDER BY d.created_at DESC,d.dissolve_id DESC LIMIT 1")
     ClubDissolve selectApprovedByClub(@Param("clubId") Long clubId);
 
     /** 负责人查看本社团最近一条解散申请 */
     @Select("SELECT d.*, c.club_name, c.category, u.real_name AS applicant_name " +
             "FROM t_club_dissolve d JOIN t_club c ON c.club_id = d.club_id " +
             "JOIN t_user u ON u.user_id = d.applicant_id " +
-            "WHERE d.club_id = #{clubId} ORDER BY d.created_at DESC LIMIT 1")
+            "WHERE d.club_id = #{clubId} ORDER BY d.created_at DESC,d.dissolve_id DESC LIMIT 1")
     ClubDissolve selectLatestByClub(@Param("clubId") Long clubId);
 
     /** 管理员: 按状态分页(0待审批 1已批准 2已驳回 3已注销) */

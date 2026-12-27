@@ -1,0 +1,21 @@
+﻿校园社团综合管理系统 2.0
+
+首次从 Git 下载源码，请先按 README.md 的“从源码构建”完成打包。原版数据库名为 club_db，新演示库默认使用 club_db_v2。
+
+第一次演示
+1. 启动 MySQL 8.0，在项目文件夹打开 PowerShell，运行
+   mysql --default-character-set=utf8mb4 -u root -p
+2. 输入自己的 MySQL 密码。首次使用空库时，依次在 mysql 命令行运行
+   SOURCE schema.sql;
+   SOURCE sql/demo-data.sql;
+   EXIT;
+3. 回到 PowerShell 后运行
+   .\start.ps1
+   输入自己的 MySQL 密码，等待出现 Started ClubApplication。
+4. 浏览器访问 http://127.0.0.1:8080/
+   登录密码均为 123456。学生 20260005，社长 20260003，社联管理员 20260002。
+   点击右上角姓名可查看管理菜单。
+
+再次启动从第 3 步开始。重新修改源码后请再次构建。
+如本机限制 PowerShell 脚本，请按照 README.md 中的 java -jar 命令运行。
+需要保留原有数据时，先备份旧库，按 README.md 的升级说明操作。

@@ -65,4 +65,11 @@ public class VenueController {
         }
         return Result.ok(venueService.mine(user.getUserId()));
     }
+
+    @GetMapping("/api/venues/slots")
+    public Result<Object> slots() { return Result.ok(com.club.constant.TimeSlots.ALL); }
+    @PostMapping("/api/venues/applications/{id}/release")
+    public Result<Void> release(@PathVariable Long id) {
+        venueService.releaseMine(id,com.club.security.UserContext.require().getUserId()); return Result.ok(null);
+    }
 }

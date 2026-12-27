@@ -42,3 +42,20 @@ target/
 .classpath
 .project
 .settings/
+
+# Local credentials, database files and packaged builds
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.jks
+*.pid
+*.ibd
+*.cnf
+demo.config
+club-demo/
+release/
+__pycache__/
+*.pyc

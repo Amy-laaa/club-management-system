@@ -124,8 +124,8 @@ public class NoticeService {
             notice.setIsPinned(pinned ? 1 : 0);
         } else if ("LEADER".equals(roleCode)) {
             // 社长 → 本社团公告, 公告级别由服务端强制(不信客户端传的 scope)
-            Long clubId = noticeMapper.selectClubIdByLeader(operatorId);
-            if (clubId == null) {
+            Long clubId = dto.getClubId()==null ? noticeMapper.selectClubIdByLeader(operatorId) : dto.getClubId();
+            if (clubId == null || (dto.getClubId()!=null && noticeMapper.leads(operatorId,clubId)==0)) {
                 throw BizException.forbidden("仅社团负责人可发布本社团公告");
             }
             notice.setClubId(clubId);
@@ -231,7 +231,7 @@ public class NoticeService {
         } else {
             if (!platformAdmin) {
                 Long myClubId = noticeMapper.selectClubIdByLeader(operatorId);
-                if (myClubId == null || !myClubId.equals(notice.getClubId())) {
+                if ((myClubId == null || !myClubId.equals(notice.getClubId())) && noticeMapper.leads(operatorId,notice.getClubId())==0) {
                     throw BizException.forbidden("仅本社团负责人可置顶本社团公告");
                 }
             }

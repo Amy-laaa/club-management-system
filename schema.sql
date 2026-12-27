@@ -3,9 +3,9 @@
 -- 依据《需求分析与详细设计说明书》2.3 节
 -- 执行方式: mysql -uroot -p < schema.sql
 -- =============================================================
-DROP DATABASE IF EXISTS club_db;
-CREATE DATABASE club_db DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
-USE club_db;
+SET NAMES utf8mb4;
+CREATE DATABASE IF NOT EXISTS club_db_v2 DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+USE club_db_v2;
 
 -- -------------------------------------------------------------
 -- 1. 用户表 t_user
@@ -36,7 +36,7 @@ CREATE TABLE t_club (
   intro            VARCHAR(500) NULL COMMENT '简介',
   charter          TEXT         NULL COMMENT '章程',
   advisor          VARCHAR(20)  NULL COMMENT '指导老师',
-  status           TINYINT      NOT NULL DEFAULT 0 COMMENT '0待审核 1已成立 2已注销',
+  status           TINYINT      NOT NULL DEFAULT 0 COMMENT '0待审核 1已成立 2已注销 3已驳回',
   recruit_deadline DATETIME     NULL COMMENT '纳新截止,空=长期纳新',
   created_at       DATETIME     NOT NULL,
   PRIMARY KEY (club_id),
@@ -125,7 +125,7 @@ CREATE TABLE t_venue (
 
 -- -------------------------------------------------------------
 -- 7. 场地申请表 t_venue_application
---    时段冲突兜底: 场地+日期+时段+状态 唯一
+--    下文通过 occupied 生成列限制同一时段至多一个有效预约
 -- -------------------------------------------------------------
 CREATE TABLE t_venue_application (
   app_id       BIGINT       NOT NULL AUTO_INCREMENT COMMENT '申请编号',
@@ -234,3 +234,45 @@ CREATE TABLE t_club_dissolve (
 -- -------------------------------------------------------------
 ALTER TABLE t_activity
   ADD CONSTRAINT fk_act_venue_app FOREIGN KEY (venue_app_id) REFERENCES t_venue_application (app_id);
+
+-- 2.0 新增结构。旧版升级请仅使用 sql/upgrade-v2.sql。
+ALTER TABLE t_club MODIFY status TINYINT NOT NULL DEFAULT 0 COMMENT '0待审 1已成立 2已注销 3已驳回';
+ALTER TABLE t_membership ADD review_remark VARCHAR(255);
+ALTER TABLE t_registration MODIFY created_at DATETIME(6) NOT NULL,
+  ADD queue_no BIGINT NULL, ADD INDEX ix_queue(activity_id,status,queue_no);
+UPDATE t_registration r JOIN (
+  SELECT reg_id, ROW_NUMBER() OVER(PARTITION BY activity_id ORDER BY created_at,reg_id) AS pos
+  FROM t_registration WHERE status=3
+) q ON q.reg_id=r.reg_id SET r.queue_no=q.pos;
+ALTER TABLE t_activity ADD queue_seq BIGINT NOT NULL DEFAULT 0;
+UPDATE t_activity a SET queue_seq=(SELECT COALESCE(MAX(queue_no),0) FROM t_registration WHERE activity_id=a.activity_id);
+-- 待审和已批准共用一个占用标记，已驳回、已释放可保留多条历史。
+ALTER TABLE t_venue_application DROP INDEX uk_venue_slot_status,
+  ADD occupied TINYINT GENERATED ALWAYS AS (IF(status IN (0,1),1,NULL)) STORED,
+  ADD UNIQUE KEY uk_slot_live (venue_id,use_date,time_slot,occupied),
+  ADD UNIQUE KEY uk_activity_live (activity_id,occupied);
+CREATE TABLE t_message (
+  id BIGINT PRIMARY KEY AUTO_INCREMENT,
+  user_id BIGINT NOT NULL, category VARCHAR(24) NOT NULL, title VARCHAR(80) NOT NULL,
+  content VARCHAR(600) NOT NULL, link VARCHAR(160) NOT NULL,
+  reminder_key VARCHAR(80) NULL, read_at DATETIME NULL, created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  FOREIGN KEY(user_id) REFERENCES t_user(user_id),
+  KEY ix_inbox(user_id,read_at,id), UNIQUE KEY uk_reminder(user_id,reminder_key)
+) ENGINE=InnoDB COMMENT='站内消息，提醒按报名去重';
+CREATE TABLE t_handover (
+  id BIGINT PRIMARY KEY AUTO_INCREMENT, club_id BIGINT NOT NULL, old_id BIGINT NOT NULL, new_id BIGINT NOT NULL,
+  reason VARCHAR(200) NOT NULL, status TINYINT NOT NULL DEFAULT 0 COMMENT '0待接任 1待社联审批 2已完成 3已拒绝 4已撤回',
+  active TINYINT GENERATED ALWAYS AS (IF(status IN (0,1),1,NULL)) STORED,
+  confirmed_at DATETIME, reviewer_id BIGINT, remark VARCHAR(255), reviewed_at DATETIME,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE KEY uk_handover_live(club_id,active),
+  FOREIGN KEY(club_id) REFERENCES t_club(club_id), FOREIGN KEY(old_id) REFERENCES t_user(user_id),
+  FOREIGN KEY(new_id) REFERENCES t_user(user_id), FOREIGN KEY(reviewer_id) REFERENCES t_user(user_id)
+) ENGINE=InnoDB COMMENT='社团换届';
+CREATE TABLE t_review (
+  id BIGINT PRIMARY KEY AUTO_INCREMENT, activity_id BIGINT NOT NULL, user_id BIGINT NOT NULL,
+  score TINYINT NOT NULL CHECK(score BETWEEN 1 AND 5), content VARCHAR(500) NOT NULL,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE KEY uk_review(activity_id,user_id),
+  FOREIGN KEY(activity_id,user_id) REFERENCES t_registration(activity_id,user_id)
+) ENGINE=InnoDB COMMENT='活动评价';

@@ -13,21 +13,11 @@
         @keyup.enter="submit"
       >
         <el-form-item label="学号" prop="studentNo" required>
-          <el-input
-            v-model="form.studentNo"
-            placeholder="8-12 位数字"
-            maxlength="12"
-            clearable
-          />
+          <el-input v-model="form.studentNo" placeholder="8-12 位数字" maxlength="12" clearable />
         </el-form-item>
 
         <el-form-item label="姓名" prop="realName" required>
-          <el-input
-            v-model="form.realName"
-            placeholder="真实姓名"
-            maxlength="20"
-            clearable
-          />
+          <el-input v-model="form.realName" placeholder="真实姓名" maxlength="20" clearable />
         </el-form-item>
 
         <el-form-item label="密码" prop="password" required>
@@ -49,21 +39,11 @@
         </el-form-item>
 
         <el-form-item label="手机号" prop="mobile" required>
-          <el-input
-            v-model="form.mobile"
-            placeholder="11 位手机号"
-            maxlength="11"
-            clearable
-          />
+          <el-input v-model="form.mobile" placeholder="11 位手机号" maxlength="11" clearable />
         </el-form-item>
 
         <el-form-item>
-          <el-button
-            type="primary"
-            class="register-btn"
-            :loading="submitting"
-            @click="submit"
-          >
+          <el-button type="primary" class="register-btn" :loading="submitting" @click="submit">
             注 册
           </el-button>
         </el-form-item>

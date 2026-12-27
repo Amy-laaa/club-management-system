@@ -23,18 +23,21 @@ import java.util.Map;
  * 场地服务: 场地列表+时段占用、申请场地(冲突检测)、我的申请、社联审批。
  * 用例: bu_申请场地 / bu_审批场地申请。
  * 核心约束: 同一场地同一日期同一时段最多一条有效占用(0待审/1已通过),
- *          事务内先查冲突, 唯一键 uk_venue_slot_status 兜底并发。
+ *          事务内先查冲突, 唯一键 uk_slot_live 兜底并发。
  */
 @Service
 public class VenueService {
 
+    private final BookingService booking;
+    private final MessageService messages;
     private final VenueMapper venueMapper;
     private final VenueApplicationMapper venueApplicationMapper;
     private final AuditLogMapper auditLogMapper;
 
     public VenueService(VenueMapper venueMapper,
                         VenueApplicationMapper venueApplicationMapper,
-                        AuditLogMapper auditLogMapper) {
+                        AuditLogMapper auditLogMapper,BookingService booking,MessageService messages) {
+        this.booking=booking; this.messages=messages;
         this.venueMapper = venueMapper;
         this.venueApplicationMapper = venueApplicationMapper;
         this.auditLogMapper = auditLogMapper;
@@ -89,6 +92,12 @@ public class VenueService {
         if (dto.getUseDate().isBefore(LocalDate.now())) {
             throw BizException.badRequest("使用日期不能早于今天");
         }
+        if(!com.club.constant.TimeSlots.isValid(dto.getTimeSlot()))
+            throw BizException.badRequest("请选择系统提供的标准时段");
+        if(!dto.getUseDate().atTime(java.time.LocalTime.parse(dto.getTimeSlot().substring(6))).isAfter(java.time.LocalDateTime.now()))
+            throw BizException.conflict("该时段已经结束");
+        if(dto.getActivityId()!=null)
+            booking.validateActivity(dto.getActivityId(),applicantId,venue,dto.getUseDate(),dto.getTimeSlot());
         if (venueApplicationMapper.countOccupied(dto.getVenueId(), dto.getUseDate(), dto.getTimeSlot()) > 0) {
             throw BizException.conflict("该时段已被占用或存在待审申请, 请更换时段");
         }
@@ -106,6 +115,7 @@ public class VenueService {
             // 并发兜底: 两人同时申请同一时段, 唯一键保证只有一条能插入
             throw BizException.conflict("该时段刚被他人申请, 请刷新后重试");
         }
+        messages.admins("场地申请待审批",venue.getVenueName()+" "+dto.getUseDate()+" "+dto.getTimeSlot(),"/applyList?tab=venue");
         return app.getAppId();
     }
 
@@ -145,11 +155,14 @@ public class VenueService {
         if (dto.isRejectWithoutReason()) {
             throw BizException.badRequest("驳回申请时必须填写原因");
         }
+        if(dto.getResult()==1 && app.getActivityId()!=null) booking.lockActivity(app.getActivityId());
         int toStatus = dto.getResult() == 1 ? 1 : 2;    // 1已通过(锁定时段) 2已驳回
         int updated = venueApplicationMapper.updateStatusFromPending(appId, toStatus, dto.getRemark());
         if (updated == 0) {
             throw BizException.conflict("申请状态已变更, 请刷新");
         }
+        if(toStatus==1) booking.approve(app);
+        messages.result(app.getApplicantId(),"VENUE","场地申请",toStatus==1,dto.getRemark(),"/venueApply");
         AuditLog log = new AuditLog();
         log.setBizType("VENUE_APP");
         log.setBizId(appId);
@@ -157,5 +170,9 @@ public class VenueService {
         log.setResult(dto.getResult());
         log.setRemark(dto.getRemark());
         auditLogMapper.insert(log);
+    }
+
+    public void releaseMine(Long id, Long uid) {
+        if(venueApplicationMapper.releaseMine(id,uid)!=1) throw BizException.conflict("只能释放本人未关联活动的有效预约");
     }
 }

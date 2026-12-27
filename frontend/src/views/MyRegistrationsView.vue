@@ -1,17 +1,10 @@
 <template>
   <div class="my-reg-page">
-    <header class="topbar">
-      <div class="topbar-inner">
-        <el-button text @click="$router.push('/activityList')">← 活动列表</el-button>
-        <span class="crumb">我的报名</span>
-        <div class="topbar-right">
-          <span class="welcome">{{ userStore.realName }}</span>
-        </div>
-      </div>
-    </header>
-
     <main v-loading="loading" class="main">
-      <!-- 状态筛选 -->
+      <div class="page-head">
+        <h1>我的报名</h1>
+        <el-button @click="$router.push('/activityList')">浏览活动</el-button>
+      </div>
       <div class="toolbar">
         <el-radio-group v-model="statusFilter" @change="applyFilter">
           <el-radio-button :value="'all'">全部</el-radio-button>
@@ -29,7 +22,7 @@
         :key="reg.regId"
         class="reg-card"
         shadow="hover"
-        @click="goActivity(reg.activityId)"
+        @click="reg.activityStatus !== 4 && goActivity(reg.activityId)"
       >
         <div class="reg-main">
           <div class="reg-info">
@@ -40,12 +33,25 @@
               </el-tag>
             </div>
             <span class="reg-time">🕐 {{ formatTime(reg.startTime) }}</span>
-            <span class="reg-voucher">
+            <span v-if="reg.status === 3" class="reg-voucher">{{
+              new Date(reg.signupDeadline) > new Date()
+                ? '候补第 ' + reg.position + ' 位'
+                : '报名已截止，未递补'
+            }}</span>
+            <span v-else-if="reg.status === 0 && reg.voucherCode" class="reg-voucher">
               凭证码
               <b class="code">{{ reg.voucherCode }}</b>
             </span>
           </div>
           <div class="reg-right">
+            <el-button
+              v-if="reg.status === 1 && reg.activityStatus !== 4 && new Date(reg.endTime) <= new Date()"
+              type="primary"
+              plain
+              @click.stop="goActivity(reg.activityId)"
+            >
+              {{ reg.reviewed ? '查看评价' : '去评价' }}
+            </el-button>
             <div class="reg-status-block" :class="statusClass(reg.status)">
               <span class="st-text">{{ statusTag(reg.status).text }}</span>
               <span class="st-checkin" v-if="reg.status === 1 && reg.checkinTime">
@@ -53,7 +59,7 @@
               </span>
             </div>
             <el-button
-              v-if="reg.status === 0 || reg.status === 3"
+              v-if="[0, 3].includes(reg.status) && new Date(reg.signupDeadline) > new Date()"
               text
               size="small"
               @click.stop="cancelOf(reg)"
@@ -64,13 +70,8 @@
         </div>
       </el-card>
 
-      <el-empty
-        v-if="!loading && filtered.length === 0"
-        description="还没有报名记录，去活动列表逛逛吧"
-      >
-        <el-button type="primary" @click="$router.push('/activityList')">
-          浏览活动
-        </el-button>
+      <el-empty v-if="!loading && filtered.length === 0" description="还没有报名记录，去活动列表逛逛吧">
+        <el-button type="primary" @click="$router.push('/activityList')"> 浏览活动 </el-button>
       </el-empty>
     </main>
   </div>
@@ -91,9 +92,7 @@ const loading = ref(false)
 const statusFilter = ref('all')
 
 const filtered = computed(() =>
-  statusFilter.value === 'all'
-    ? list.value
-    : list.value.filter((r) => r.status === statusFilter.value)
+  statusFilter.value === 'all' ? list.value : list.value.filter((r) => r.status === statusFilter.value),
 )
 
 async function load() {
@@ -115,16 +114,16 @@ function applyFilter() {
 async function cancelOf(reg) {
   try {
     await ElMessageBox.confirm(
-      `确定取消「${reg.activityTitle}」的报名？已占用的名额将立即回补。`,
+      `确定取消「${reg.activityTitle}」的报名？如有候补，将按顺序递补。`,
       '取消报名',
-      { confirmButtonText: '确定取消', cancelButtonText: '再想想', type: 'warning' }
+      { confirmButtonText: '确定取消', cancelButtonText: '再想想', type: 'warning' },
     )
   } catch (e) {
     return
   }
   try {
     await cancelSignup(reg.activityId)
-    ElMessage.success('已取消报名，名额已回补')
+    ElMessage.success('报名已取消')
     load()
   } catch (e) {
     // 拦截器统一弹错（已过截止时间等）
@@ -163,31 +162,6 @@ onMounted(load)
   min-height: 100vh;
   background: #f0f2f5;
 }
-.topbar {
-  background: #fff;
-  border-bottom: 1px solid #e4e7ed;
-  position: sticky;
-  top: 0;
-  z-index: 10;
-}
-.topbar-inner {
-  max-width: 900px;
-  margin: 0 auto;
-  padding: 0 24px;
-  height: 56px;
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
-.crumb {
-  color: #909399;
-  font-size: 14px;
-  flex: 1;
-}
-.welcome {
-  color: #606266;
-}
-
 .main {
   max-width: 900px;
   margin: 0 auto;
@@ -256,10 +230,18 @@ onMounted(load)
   padding: 6px 14px;
   min-width: 80px;
 }
-.reg-status-block.ok { background: #ecf5ff; }
-.reg-status-block.done { background: #f0f9eb; }
-.reg-status-block.wait { background: #fdf6ec; }
-.reg-status-block.cancelled { background: #f4f4f5; }
+.reg-status-block.ok {
+  background: #ecf5ff;
+}
+.reg-status-block.done {
+  background: #f0f9eb;
+}
+.reg-status-block.wait {
+  background: #fdf6ec;
+}
+.reg-status-block.cancelled {
+  background: #f4f4f5;
+}
 .st-text {
   display: block;
   font-size: 13px;

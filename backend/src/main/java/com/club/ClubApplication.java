@@ -13,6 +13,7 @@ import org.springframework.transaction.annotation.EnableTransactionManagement;
 @SpringBootApplication
 @MapperScan("com.club.mapper")
 @EnableTransactionManagement
+@org.springframework.scheduling.annotation.EnableScheduling
 public class ClubApplication {
     public static void main(String[] args) {
         SpringApplication.run(ClubApplication.class, args);

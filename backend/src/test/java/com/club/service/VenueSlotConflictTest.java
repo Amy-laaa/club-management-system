@@ -53,8 +53,8 @@ class VenueSlotConflictTest {
 
     private static final long VENUE_ID = 1L;
     private static final LocalDate USE_DATE = LocalDate.now().plusDays(1);
-    private static final String SLOT_EVENING = "18:00-21:00";
-    private static final String SLOT_MORNING = "09:00-12:00";
+    private static final String SLOT_EVENING = "18:00-20:00";
+    private static final String SLOT_MORNING = "08:00-10:00";
 
     private static Venue venue(long venueId, int status) {
         Venue v = new Venue();
@@ -84,7 +84,7 @@ class VenueSlotConflictTest {
     }
 
     private static VenueService newService(VenueMapper venueMapper, VenueApplicationMapper appMapper) {
-        return new VenueService(venueMapper, appMapper, mock(AuditLogMapper.class));
+        return new VenueService(venueMapper, appMapper, mock(AuditLogMapper.class),mock(BookingService.class),mock(MessageService.class));
     }
 
     /**

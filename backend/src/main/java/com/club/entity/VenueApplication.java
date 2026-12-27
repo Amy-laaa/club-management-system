@@ -6,7 +6,7 @@ import java.time.LocalDateTime;
 /**
  * 场地申请单实体, 对应 t_venue_application (设计说明书 表 2-17)。
  * status: 0待审核 1已通过(时段锁定) 2已驳回 3已释放(活动结束/取消后释放)。
- * 唯一键 uk_venue_slot_status(venue_id, use_date, time_slot, status) 兜底防时段冲突。
+ * 唯一键 uk_slot_live 兜底防时段冲突。
  */
 public class VenueApplication {
     private Long appId;
@@ -14,7 +14,7 @@ public class VenueApplication {
     private Long activityId;        // 可先占场地再建活动, 允许为空
     private Long applicantId;
     private LocalDate useDate;
-    private String timeSlot;        // 如 18:00-21:00
+    private String timeSlot;        // 如 18:00-20:00
     private String purpose;
     private Integer status;
     private String auditRemark;

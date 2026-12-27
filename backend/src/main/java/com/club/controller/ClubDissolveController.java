@@ -36,7 +36,7 @@ public class ClubDissolveController {
     /** 负责人提交解散申请 */
     @PostMapping("/clubs/{id}/dissolve/apply")
     public Result<Void> apply(@PathVariable("id") Long clubId,
-                              @RequestBody(required = false) DissolveApplyDTO dto) {
+                              @javax.validation.Valid @RequestBody(required = false) DissolveApplyDTO dto) {
         UserContext.CurrentUser user = UserContext.require();
         clubDissolveService.apply(clubId, user.getUserId(), dto == null ? null : dto.getReason());
         return Result.ok();

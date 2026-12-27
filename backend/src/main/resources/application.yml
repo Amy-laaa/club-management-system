@@ -1,11 +1,12 @@
 server:
+  address: 127.0.0.1
   port: 8080
 
 spring:
   datasource:
-    url: jdbc:mysql://localhost:3306/club_db?useUnicode=true&characterEncoding=UTF-8&serverTimezone=Asia/Shanghai&allowPublicKeyRetrieval=true&useSSL=false
-    username: root
-    password: Amy&20060513          # 改成本机 MySQL 密码
+    url: jdbc:mysql://${DB_HOST:localhost}:${DB_PORT:3306}/${DB_NAME:club_db_v2}?useUnicode=true&characterEncoding=UTF-8&serverTimezone=Asia/Shanghai&allowPublicKeyRetrieval=true&useSSL=false
+    username: ${DB_USER:root}
+    password: "${DB_PASSWORD:}"
     driver-class-name: com.mysql.cj.jdbc.Driver
   servlet:
     multipart:
@@ -15,12 +16,12 @@ spring:
 mybatis:
   configuration:
     map-underscore-to-camel-case: true
-    log-impl: org.apache.ibatis.logging.stdout.StdOutImpl
+    log-impl: org.apache.ibatis.logging.nologging.NoLoggingImpl
   type-aliases-package: com.club.entity
 
 # 自定义配置
 club:
   jwt:
     # 生产环境请放入环境变量, 不要提交真实密钥
-    secret: club-demo-secret-key-2026
+    secret: "${JWT_SECRET:}"
     expire-minutes: 120     # 会话默认 2 小时

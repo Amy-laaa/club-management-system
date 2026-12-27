@@ -1,12 +1,5 @@
 <template>
   <div class="act-detail-page">
-    <header class="topbar">
-      <div class="topbar-inner">
-        <el-button text @click="$router.back()">← 返回</el-button>
-        <span class="crumb">活动详情</span>
-      </div>
-    </header>
-
     <main v-loading="loading" class="main">
       <el-card v-if="detail" shadow="never">
         <!-- 头部 -->
@@ -23,24 +16,27 @@
           <div class="head-right">
             <!-- 未报名：报名按钮 -->
             <el-button
-              v-if="myReg === null"
+              v-if="myReg === null && act.status === 1"
               type="primary"
               :disabled="!canSignup"
               :loading="submitting"
               @click="submitSignup"
             >
-              {{ act.remain > 0 ? '立即报名' : '满员，加入候补' }}
+              {{ !detail.signupOpen ? '报名已截止' : act.remain > 0 ? '立即报名' : '满员，加入候补' }}
             </el-button>
 
             <!-- 已报名/已签到/候补：凭证卡片 -->
-            <div v-else class="voucher-box" :class="voucherClass">
+            <div v-else-if="myReg" class="voucher-box" :class="voucherClass">
               <div class="voucher-status">{{ voucherStatusText }}</div>
-              <div class="voucher-code">{{ myReg.voucherCode }}</div>
+              <div v-if="myReg.status === 3">
+                {{ detail.signupOpen ? '当前排位第 ' + myReg.position + ' 位' : '报名已截止，未递补' }}
+              </div>
+              <div v-else-if="myReg.status === 0" class="voucher-code">{{ myReg.voucherCode }}</div>
               <div class="voucher-tip" v-if="myReg.status === 1 && myReg.checkinTime">
                 签到时间 {{ formatTime(myReg.checkinTime) }}
               </div>
               <el-button
-                v-if="myReg.status === 0 || myReg.status === 3"
+                v-if="detail.signupOpen && [0, 3].includes(myReg.status)"
                 text
                 size="small"
                 :loading="submitting"
@@ -60,16 +56,21 @@
           <el-descriptions-item label="地点">{{ act.location }}</el-descriptions-item>
           <el-descriptions-item label="名额">
             <span :class="remainClass">
-              {{ act.remain === 0 ? '已满（可候补）' : `剩余 ${act.remain} / ${act.capacity}` }}
+              {{
+                act.remain === 0
+                  ? detail.signupOpen
+                    ? '已满（可候补）'
+                    : '已满'
+                  : `剩余 ${act.remain} / ${act.capacity}`
+              }}
             </span>
           </el-descriptions-item>
           <el-descriptions-item label="报名截止">
             {{ formatTime(act.signupDeadline) }}
           </el-descriptions-item>
           <el-descriptions-item label="报名情况" :span="2">
-            已报名 <b>{{ detail.registeredCount }}</b> 人 ·
-            候补 <b>{{ detail.waitingCount }}</b> 人 ·
-            已签到 <b>{{ detail.checkedInCount }}</b> 人
+            已报名未签到 <b>{{ detail.registeredCount }}</b> 人 · 候补 <b>{{ detail.waitingCount }}</b> 人
+            · 已签到 <b>{{ detail.checkedInCount }}</b> 人
           </el-descriptions-item>
         </el-descriptions>
 
@@ -80,33 +81,51 @@
         </section>
 
         <!-- 提示 -->
+        <el-button
+          v-if="!userStore.isLogin"
+          type="primary"
+          @click="router.push({ path: '/login', query: { redirect: route.fullPath } })"
+          >登录后参与</el-button
+        >
         <el-alert
           v-if="!userStore.isLogin"
-          type="info" :closable="false" show-icon
-          title="登录后即可报名参加活动"
+          type="info"
+          :closable="false"
+          show-icon
+          title="登录后查看报名及评价信息"
           class="tip"
         />
         <el-alert
           v-else-if="!detail.signupOpen && myReg === null"
-          type="warning" :closable="false" show-icon
+          type="warning"
+          :closable="false"
+          show-icon
           :title="signupClosedReason"
           class="tip"
         />
       </el-card>
 
-      <el-empty v-else-if="!loading" description="活动不存在或已被删除" />
+      <el-empty v-else-if="!loading" description="活动不可见或已被删除" />
+      <ActivityReviews v-if="detail && userStore.isLogin && act.status === 3" :id="activityId" />
     </main>
 
     <!-- 报名成功弹窗（凭证码是核心交付物） -->
-    <el-dialog v-model="voucherVisible" title="报名成功" width="420px">
+    <el-dialog
+      v-model="voucherVisible"
+      :title="lastResult.waiting ? '已加入候补' : '报名成功'"
+      width="420px"
+    >
       <div class="result-box">
         <el-icon :size="40" color="#67c23a"><CircleCheckFilled /></el-icon>
         <p class="result-msg">{{ lastResult.message }}</p>
-        <div class="result-voucher">
+        <p v-if="lastResult.waiting">
+          当前排位第 {{ lastResult.position }} 位，递补成功后将收到站内消息。
+        </p>
+        <div v-else class="result-voucher">
           <span class="label">凭证码</span>
           <span class="code">{{ lastResult.voucherCode }}</span>
         </div>
-        <p class="result-tip">活动当天出示此凭证码完成签到</p>
+        <p v-if="!lastResult.waiting" class="result-tip">在签到时间内向社长出示此凭证码</p>
       </div>
       <template #footer>
         <el-button type="primary" @click="voucherVisible = false">知道了</el-button>
@@ -116,6 +135,7 @@
 </template>
 
 <script setup>
+import ActivityReviews from '../components/ActivityReviews.vue'
 import { computed, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
@@ -142,10 +162,11 @@ const act = computed(() => detail.value?.activity || {})
 const canSignup = computed(() => userStore.isLogin && detail.value?.signupOpen && act.value.status === 1)
 
 const signupClosedReason = computed(() => {
+  if (act.value.status === 0) return '活动待审核'
   if (act.value.status === 4) return '活动已取消'
   if (act.value.status === 3) return '活动已结束'
   if (act.value.status === 2) return '活动进行中，报名通道已关闭'
-  if (new Date(act.value.signupDeadline) < new Date()) return '已过报名截止时间'
+  if (new Date(act.value.signupDeadline) <= new Date()) return '已过报名截止时间'
   return '当前不可报名'
 })
 
@@ -160,7 +181,7 @@ const voucherStatusText = computed(() => {
 })
 
 const remainClass = computed(() =>
-  act.value.remain === 0 ? 'full' : act.value.remain <= 3 ? 'danger' : 'ok'
+  act.value.remain === 0 ? 'full' : act.value.remain <= 3 ? 'danger' : 'ok',
 )
 
 async function loadDetail() {
@@ -206,7 +227,7 @@ async function submitSignup() {
 
 async function submitCancel() {
   try {
-    await ElMessageBox.confirm('确定取消报名？已占用的名额将立即回补。', '取消报名', {
+    await ElMessageBox.confirm('确定取消报名？如有候补，将按顺序递补。', '取消报名', {
       confirmButtonText: '确定取消',
       cancelButtonText: '再想想',
       type: 'warning',
@@ -217,7 +238,7 @@ async function submitCancel() {
   submitting.value = true
   try {
     await cancelSignup(activityId)
-    ElMessage.success('已取消报名，名额已回补')
+    ElMessage.success('报名已取消')
     await Promise.all([loadDetail(), loadMyReg()])
   } catch (e) {
     // 拦截器统一弹错（已过截止时间等）
@@ -254,23 +275,6 @@ onMounted(() => {
   min-height: 100vh;
   background: #f0f2f5;
 }
-.topbar {
-  background: #fff;
-  border-bottom: 1px solid #e4e7ed;
-}
-.topbar-inner {
-  max-width: 900px;
-  margin: 0 auto;
-  padding: 0 24px;
-  height: 56px;
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
-.crumb {
-  color: #909399;
-  font-size: 14px;
-}
 .main {
   max-width: 900px;
   margin: 0 auto;
@@ -298,11 +302,22 @@ onMounted(() => {
 .desc {
   margin-bottom: 20px;
 }
-.remain.ok { color: #67c23a; font-weight: 600; }
-.remain.danger { color: #e6a23c; font-weight: 600; }
-.remain.full { color: #f56c6c; font-weight: 600; }
+.remain.ok {
+  color: #67c23a;
+  font-weight: 600;
+}
+.remain.danger {
+  color: #e6a23c;
+  font-weight: 600;
+}
+.remain.full {
+  color: #f56c6c;
+  font-weight: 600;
+}
 
-.block { margin-top: 20px; }
+.block {
+  margin-top: 20px;
+}
 .block-title {
   font-size: 15px;
   margin: 0 0 8px;
@@ -316,7 +331,9 @@ onMounted(() => {
   line-height: 1.8;
   white-space: pre-wrap;
 }
-.tip { margin-top: 20px; }
+.tip {
+  margin-top: 20px;
+}
 
 /* 凭证卡片 */
 .voucher-box {
@@ -326,10 +343,22 @@ onMounted(() => {
   padding: 12px 16px;
   text-align: center;
 }
-.voucher-box.ok { border-color: #409eff; background: #ecf5ff; }
-.voucher-box.done { border-color: #67c23a; background: #f0f9eb; }
-.voucher-box.wait { border-color: #e6a23c; background: #fdf6ec; }
-.voucher-box.cancelled { border-color: #909399; background: #f4f4f5; }
+.voucher-box.ok {
+  border-color: #409eff;
+  background: #ecf5ff;
+}
+.voucher-box.done {
+  border-color: #67c23a;
+  background: #f0f9eb;
+}
+.voucher-box.wait {
+  border-color: #e6a23c;
+  background: #fdf6ec;
+}
+.voucher-box.cancelled {
+  border-color: #909399;
+  background: #f4f4f5;
+}
 .voucher-status {
   font-size: 13px;
   color: #606266;

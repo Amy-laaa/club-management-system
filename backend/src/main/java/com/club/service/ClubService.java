@@ -25,6 +25,8 @@ import java.util.Map;
  */
 @Service
 public class ClubService {
+    @org.springframework.beans.factory.annotation.Autowired
+    private MessageService messages;
 
     private static final DateTimeFormatter DT = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss");
 
@@ -44,7 +46,7 @@ public class ClubService {
     public Map<String, Object> list(Integer status, String keyword, int page, int size) {
         if (page < 1) page = 1;
         if (size < 1 || size > 50) size = 10;
-        if (status == null) status = 1;   // 匿名默认: 已成立
+        status = 1;   // 匿名默认: 已成立
         long total = clubMapper.count(status, keyword);
         List<Club> rows = clubMapper.selectPage(status, keyword, (page - 1) * size, size);
         Map<String, Object> data = new HashMap<>();
@@ -60,6 +62,8 @@ public class ClubService {
         if (club == null) {
             throw BizException.notFound("社团不存在");
         }
+        if(club.getStatus()!=1 && !club.getLeaderId().equals(com.club.security.UserContext.userId()))
+            throw BizException.notFound("社团未开放");
         return club;
     }
 
@@ -69,6 +73,7 @@ public class ClubService {
      */
     @Transactional
     public Long create(Long leaderId, ClubCreateDTO dto) {
+        if(clubMapper.lockLeader(leaderId)==null) throw BizException.forbidden("仅负责人可创建");
         if (clubMapper.countByName(dto.getClubName().trim()) > 0) {
             throw BizException.conflict("社团名称已存在, 请更换名称");
         }
@@ -93,14 +98,14 @@ public class ClubService {
         leaderMs.setClubId(club.getClubId());
         leaderMs.setMemberRole("LEADER");
         leaderMs.setApplyReason("创建者");
-        leaderMs.setStatus(1);        // 直接正式成员
-        leaderMs.setJoinedAt(LocalDateTime.now());
+        leaderMs.setStatus(0);        // 建团通过后激活
         membershipMapper.insert(leaderMs);
+        messages.admins("新社团待审批",club.getClubName(),"/applyList");
         return club.getClubId();
     }
 
     /**
-     * 社联审核社团成立申请。通过 -> 已成立(开放纳新); 驳回 -> 保持待审核, 负责人可修改后重提。
+     * 社联审核社团成立申请。通过 -> 已成立(开放纳新); 驳回 -> 已驳回, 负责人可修改后重提。
      * 审批结果写入 t_audit_log(用例后置条件: 审批操作必须可追溯到审核人账号)。
      */
     @Transactional
@@ -112,15 +117,18 @@ public class ClubService {
         if (club.getStatus() != 0) {
             throw BizException.conflict("该社团不在待审核状态, 不可审核");
         }
+        if(dto.isRejectWithoutReason()) throw BizException.badRequest("驳回必须填写原因");
         int updated = 0;
         if (dto.getResult() == 1) {
             updated = clubMapper.updateStatusFromPending(clubId, 1);   // 已成立
         } else {
-            updated = clubMapper.updateStatusFromPending(clubId, 2);   // 驳回 -> 已注销, 负责人需重新创建
+            updated = clubMapper.updateStatusFromPending(clubId, 3);
         }
         if (updated == 0) {
             throw BizException.conflict("状态已变更, 请刷新后重试");
         }
+        membershipMapper.leaderStatus(clubId,dto.getResult()==1?1:2,dto.getRemark());
+        messages.result(club.getLeaderId(),"CLUB",club.getClubName()+"建团申请",dto.getResult()==1,dto.getRemark(),"/myClubs");
         // 审核通过时防御性补录: 早期版本创建的社团可能缺少社长成员记录,
         // 导致"我负责的社团"统计为 0, 这里兜底补齐(UNIQUE 约束防重复)
         if (dto.getResult() == 1 && membershipMapper.countActive(club.getLeaderId(), clubId) == 0) {
@@ -168,5 +176,19 @@ public class ClubService {
         } catch (DateTimeParseException e) {
             throw BizException.badRequest("纳新截止时间格式应为 yyyy-MM-dd HH:mm:ss");
         }
+    }
+
+    @Transactional
+    public void resubmit(Long id,Long uid,ClubCreateDTO dto) {
+        Club c=clubMapper.lockClub(id);
+        if(c==null || !uid.equals(c.getLeaderId())) throw BizException.forbidden("仅原申请人可重新提交");
+        if(c.getStatus()!=3 || clubMapper.lockLeader(uid)==null || clubMapper.countPendingByLeader(uid)>0)
+            throw BizException.conflict("仅可重提已驳回申请，且不能同时有其他建团申请待审");
+        c.setClubName(dto.getClubName().trim()); c.setCategory(dto.getCategory());
+        c.setAdvisor(dto.getAdvisor()); c.setCharter(dto.getCharter()); c.setIntro(dto.getIntro());
+        c.setRecruitDeadline(parseDeadline(dto.getRecruitDeadline()));
+        if(clubMapper.resubmit(c)!=1) throw BizException.conflict("请刷新后重试");
+        membershipMapper.leaderStatus(id,0,null);
+        messages.admins("建团申请已重提",c.getClubName(),"/applyList");
     }
 }

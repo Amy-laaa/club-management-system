@@ -29,7 +29,11 @@ public class AuthService {
     private final BCryptPasswordEncoder encoder = new BCryptPasswordEncoder();
 
     /** 登录失败计数(演示内存版; 生产放 Redis) */
-    private final Map<Long, int[]> failCount = new HashMap<>();
+    private static class Attempts {
+        int failures;
+        long lockedUntil;
+    }
+    private final Map<Long, Attempts> failCount = new java.util.concurrent.ConcurrentHashMap<>();
 
     public AuthService(UserMapper userMapper, JwtUtil jwtUtil) {
         this.userMapper = userMapper;
@@ -54,7 +58,7 @@ public class AuthService {
         user.setRoleCode("STUDENT");          // 注册即学生; 负责人角色由社联指派
         user.setPasswordHash(encoder.encode(dto.getPassword()));
         userMapper.insert(user);
-        log.info("新用户注册: {} {}", user.getStudentNo(), user.getRealName());
+        log.info("新用户注册成功 id={}",user.getUserId());
         return user;
     }
 
@@ -76,17 +80,21 @@ public class AuthService {
             throw BizException.forbidden("账户已锁定, 请稍后再试");
         }
 
-        int[] counter = failCount.computeIfAbsent(user.getUserId(), k -> new int[1]);
-        if (!encoder.matches(dto.getPassword(), user.getPasswordHash())) {
-            counter[0]++;
-            if (counter[0] >= 5) {
-                // 演示口径: 失败 5 次锁定 15 分钟(此处锁定 15 分钟由人工重置, 生产用定时任务)
-                userMapper.selectById(user.getUserId()); // no-op, 状态由 DBA/管理员处理
-                throw BizException.forbidden("密码错误次数过多, 账户锁定 15 分钟");
+        Attempts attempts = failCount.computeIfAbsent(user.getUserId(), id -> new Attempts());
+        synchronized (attempts) {
+            long now = System.currentTimeMillis();
+            if (attempts.lockedUntil > now) throw BizException.forbidden("登录尝试过多，请稍后再试");
+            if (!encoder.matches(dto.getPassword(), user.getPasswordHash())) {
+                if (++attempts.failures >= 5) {
+                    attempts.lockedUntil = now + 15 * 60_000L;
+                    attempts.failures = 0;
+                    throw BizException.forbidden("密码错误次数过多，账户锁定 15 分钟");
+                }
+                throw BizException.badRequest("账号或密码错误，剩余尝试 " + (5 - attempts.failures) + " 次");
             }
-            throw BizException.badRequest("账号或密码错误, 剩余尝试 " + (5 - counter[0]) + " 次");
+            attempts.failures = 0;
+            attempts.lockedUntil = 0;
         }
-        counter[0] = 0;
         userMapper.touchLogin(user.getUserId());
 
         Map<String, Object> data = new HashMap<>();

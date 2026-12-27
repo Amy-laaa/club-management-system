@@ -25,7 +25,10 @@ export function publishNotice(data) {
 
 export function pinNotice(id, isPinned) {
   // isPinned: 1 置顶 / 0 取消 / 不传则按当前状态切换
-  return request.post(`/notices/${id}/pin`, isPinned === null || isPinned === undefined ? {} : { isPinned })
+  return request.post(
+    `/notices/${id}/pin`,
+    isPinned === null || isPinned === undefined ? {} : { isPinned },
+  )
 }
 
 export function withdrawNotice(id) {

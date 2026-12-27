@@ -1,29 +1,11 @@
 <template>
   <div class="dissolve-page">
-    <header class="topbar">
-      <div class="topbar-inner">
-        <h1 class="logo">校园社团管理</h1>
-        <nav class="nav">
-          <router-link to="/clubList">社团</router-link>
-          <router-link to="/activityList">活动</router-link>
-          <router-link to="/notice">公告</router-link>
-        </nav>
-        <div class="topbar-right">
-          <span class="welcome">{{ userStore.realName }}</span>
-          <router-link to="/myClubs">
-            <el-button text>我的社团</el-button>
-          </router-link>
-          <el-button text @click="logout">退出</el-button>
-        </div>
-      </div>
-    </header>
-
     <main v-loading="loading" class="main">
       <div class="page-head">
         <h2 class="page-title">社团解散</h2>
         <p class="page-desc">
           负责人提交解散申请 → 管理员审批 → 负责人执行注销。注销后社团状态置为「已注销」，
-          该社团全部生效成员记录同步转为已退出。
+          执行前须处理完待审活动、未结束活动和换届流程。注销后成员记录同步转为已退出。
         </p>
       </div>
 
@@ -76,9 +58,7 @@
               >
                 执行注销
               </el-button>
-              <span v-if="latest && latest.status === 0" class="hint">
-                申请已提交，等待管理员审批
-              </span>
+              <span v-if="latest && latest.status === 0" class="hint"> 申请已提交，等待管理员审批 </span>
             </div>
           </div>
         </el-card>
@@ -234,9 +214,7 @@ const auditForm = ref({ result: 1, remark: '' })
 
 const isAdmin = computed(() => ['SYS_ADMIN', 'UNION_ADMIN'].includes(userStore.role))
 /** 无申请记录 / 已驳回 / 已注销 时都可重新申请；待审批或已批准则不可 */
-const canApply = computed(
-  () => !latest.value || latest.value.status === 2 || latest.value.status === 3
-)
+const canApply = computed(() => !latest.value || latest.value.status === 2 || latest.value.status === 3)
 
 async function loadMyClubs() {
   try {
@@ -293,7 +271,7 @@ async function handleExecute() {
     await ElMessageBox.confirm(
       '执行注销后社团将不可恢复，且该社团全部成员记录转为已退出。确认执行？',
       '危险操作确认',
-      { type: 'warning', confirmButtonText: '确认注销', cancelButtonText: '取消' }
+      { type: 'warning', confirmButtonText: '确认注销', cancelButtonText: '取消' },
     )
   } catch (e) {
     return // 用户取消
@@ -352,11 +330,6 @@ function fmt(v) {
   return String(v).replace('T', ' ').slice(0, 16)
 }
 
-function logout() {
-  userStore.clear()
-  router.push('/login')
-}
-
 onMounted(async () => {
   loading.value = true
   try {
@@ -374,48 +347,6 @@ onMounted(async () => {
   min-height: 100vh;
   background: #f0f2f5;
 }
-.topbar {
-  background: #fff;
-  border-bottom: 1px solid #e4e7ed;
-  position: sticky;
-  top: 0;
-  z-index: 10;
-}
-.topbar-inner {
-  max-width: 1100px;
-  margin: 0 auto;
-  padding: 0 24px;
-  height: 56px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-}
-.logo {
-  font-size: 18px;
-  margin: 0 32px 0 0;
-  color: #409eff;
-}
-.nav {
-  display: flex;
-  gap: 16px;
-  flex: 1;
-}
-.nav a {
-  color: #606266;
-  text-decoration: none;
-  font-size: 14px;
-  padding: 4px 0;
-  border-bottom: 2px solid transparent;
-}
-.nav a:hover {
-  color: #409eff;
-  border-bottom-color: #409eff;
-}
-.welcome {
-  margin-right: 12px;
-  color: #606266;
-}
-
 .main {
   max-width: 1100px;
   margin: 0 auto;

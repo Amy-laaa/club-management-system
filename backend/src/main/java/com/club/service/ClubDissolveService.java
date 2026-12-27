@@ -31,6 +31,8 @@ import java.util.Map;
  */
 @Service
 public class ClubDissolveService {
+    @org.springframework.beans.factory.annotation.Autowired
+    private MessageService messages;
 
     private final ClubDissolveMapper dissolveMapper;
     private final ClubMapper clubMapper;
@@ -54,6 +56,7 @@ public class ClubDissolveService {
         if (club.getStatus() != 1) {
             throw BizException.conflict("社团不在已成立状态, 不可申请解散");
         }
+        if(clubMapper.handingOver(clubId)>0) throw BizException.conflict("请先完成或撤回换届");
         if (dissolveMapper.countPendingByClub(clubId) > 0) {
             throw BizException.conflict("已有一条待审批的解散申请, 请勿重复提交");
         }
@@ -66,6 +69,7 @@ public class ClubDissolveService {
         d.setReason(reason);
         d.setStatus(0);
         dissolveMapper.insert(d);
+        messages.admins("社团解散申请待审批",club.getClubName(),"/clubDissolve");
     }
 
     /** 负责人查看本社团最近一条解散申请(无记录返回 null) */
@@ -107,6 +111,7 @@ public class ClubDissolveService {
         if (updated == 0) {
             throw BizException.conflict("申请状态已变更, 请刷新后重试");
         }
+        messages.result(d.getApplicantId(),"CLUB","解散申请",toStatus==1,dto.getRemark(),"/clubDissolve");
         writeLog(d.getClubId(), operatorId, dto.getResult(),
                 (toStatus == 1 ? "社团解散申请已批准: " : "社团解散申请已驳回: ") + safe(dto.getRemark()));
     }
@@ -122,6 +127,8 @@ public class ClubDissolveService {
         if (approved == null) {
             throw BizException.conflict("尚未有审批通过的解散申请, 不可解散");
         }
+        if(clubMapper.unfinished(clubId)>0 || clubMapper.handingOver(clubId)>0)
+            throw BizException.conflict("请先处理待审、未结束活动和换届申请，取消活动会自动释放场地");
         int updated = clubMapper.updateStatusToDissolved(clubId);   // 1 -> 2, 条件更新
         if (updated == 0) {
             throw BizException.conflict("社团状态已变更, 请刷新后重试");
@@ -136,7 +143,7 @@ public class ClubDissolveService {
 
     /** 校验 clubId 存在且 operatorId 是其负责人 */
     private Club requireLeaderClub(Long clubId, Long userId) {
-        Club club = clubMapper.selectById(clubId);
+        Club club = clubMapper.lockClub(clubId);
         if (club == null) {
             throw BizException.notFound("社团不存在");
         }
@@ -152,7 +159,7 @@ public class ClubDissolveService {
         log.setBizId(clubId);
         log.setAuditorId(operatorId);
         log.setResult(result);
-        log.setRemark(remark);
+        log.setRemark(remark==null || remark.length()<=255 ? remark : remark.substring(0,255));
         auditLogMapper.insert(log);
     }
 

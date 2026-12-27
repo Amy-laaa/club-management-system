@@ -1,23 +1,10 @@
 <template>
   <div class="my-clubs-page">
-    <header class="topbar">
-      <div class="topbar-inner">
-        <el-button text @click="$router.push('/clubList')">← 社团列表</el-button>
-        <span class="crumb">我的社团</span>
-        <div class="topbar-right">
-          <span class="welcome">{{ userStore.realName }}</span>
-          <router-link v-if="leaderClubs.length" to="/members">
-            <el-button text>成员管理</el-button>
-          </router-link>
-          <router-link v-if="leaderClubs.length" to="/clubDissolve">
-            <el-button text>解散社团</el-button>
-          </router-link>
-        </div>
-      </div>
-    </header>
-
     <main v-loading="loading" class="main">
-      <!-- 概览 -->
+      <div class="page-head">
+        <h1>我的社团</h1>
+        <el-button v-if="leaderClubs.length" @click="$router.push('/handover')">负责人换届</el-button>
+      </div>
       <div class="cards">
         <div class="stat-card">
           <span class="num">{{ joinedCount }}</span>
@@ -51,22 +38,34 @@
         :key="m.membershipId"
         class="club-card"
         shadow="hover"
-        @click="goClub(m.clubId)"
+        @click="m.clubStatus === 1 && goClub(m.clubId)"
       >
         <div class="card-main">
           <div class="card-info">
             <div class="title-row">
               <span class="club-name">{{ m.clubName || `社团 #${m.clubId}` }}</span>
               <el-tag :type="myStatusTag(m.status).type" size="small" effect="light">
-                {{ myStatusTag(m.status).text }}
+                {{
+                  m.memberRole === 'LEADER' && [0, 3].includes(m.clubStatus)
+                    ? m.clubStatus === 0
+                      ? '建团待审核'
+                      : '建团已驳回'
+                    : myStatusTag(m.status).text
+                }}
               </el-tag>
               <el-tag :type="roleTag(m.memberRole).type" size="small" effect="plain">
                 {{ roleTag(m.memberRole).text }}
               </el-tag>
-              <el-tag v-if="clubOf(m.clubId)" :type="clubStatusTag(clubOf(m.clubId).status).type" size="small" effect="plain">
-                社团{{ clubStatusTag(clubOf(m.clubId).status).text }}
+              <el-tag
+                v-if="m.clubStatus != null"
+                :type="clubStatusTag(m.clubStatus).type"
+                size="small"
+                effect="plain"
+              >
+                社团{{ clubStatusTag(m.clubStatus).text }}
               </el-tag>
             </div>
+            <span v-if="m.reviewRemark" class="reason">审批意见　{{ m.reviewRemark }}</span>
             <span v-if="m.applyReason" class="reason">申请理由：{{ m.applyReason }}</span>
             <span class="times">
               申请于 {{ fmtTime(m.createdAt) }}
@@ -75,13 +74,22 @@
           </div>
 
           <div class="card-actions" @click.stop>
+            <el-button
+              v-if="m.memberRole === 'LEADER' && m.clubStatus === 3"
+              type="primary"
+              @click="$router.push('/clubCreate?id=' + m.clubId)"
+              >修改建团申请</el-button
+            >
+            <el-button v-if="m.memberRole !== 'LEADER'" text @click="history(m)">审批记录</el-button>
             <template v-if="isLeaderRecord(m)">
               <el-button size="small" @click="$router.push('/members')">成员管理</el-button>
               <el-button size="small" type="primary" @click="$router.push('/memberAudit')">
                 入社审批
               </el-button>
             </template>
-            <el-button v-else size="small" text @click="goClub(m.clubId)">查看社团</el-button>
+            <el-button v-else-if="m.clubStatus === 1" size="small" text @click="goClub(m.clubId)">{{
+              m.status === 2 ? '重新申请' : '查看社团'
+            }}</el-button>
           </div>
         </div>
       </el-card>
@@ -99,23 +107,28 @@
 <script setup>
 import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { ElMessage } from 'element-plus'
+import { ElMessage, ElMessageBox } from 'element-plus'
+import request from '../api/request'
+async function history(m) {
+  const rows = await request.get('/memberships/' + m.membershipId + '/history')
+  const lines = rows.map(
+    (r) =>
+      r.createdAt.replace('T', ' ') + '　' + (r.result === 1 ? '通过' : '驳回') + '　' + (r.remark || ''),
+  )
+  ElMessageBox.alert(lines.join(' / ') || '暂无审批记录', m.clubName + ' · 审批记录')
+}
 import { listMyMemberships } from '../api/membership'
-import { listClubs } from '../api/club'
 import { useUserStore } from '../stores/user'
 
 const router = useRouter()
 const userStore = useUserStore()
 
 const list = ref([])
-const clubs = ref([])
 const loading = ref(false)
 const statusFilter = ref('all')
 
 const filtered = computed(() =>
-  statusFilter.value === 'all'
-    ? list.value
-    : list.value.filter((m) => m.status === statusFilter.value)
+  statusFilter.value === 'all' ? list.value : list.value.filter((m) => m.status === statusFilter.value),
 )
 
 const leaderClubs = computed(() => list.value.filter(isLeaderRecord))
@@ -123,18 +136,13 @@ const joinedCount = computed(() => list.value.filter((m) => m.status === 1).leng
 const pendingCount = computed(() => list.value.filter((m) => m.status === 0).length)
 
 function isLeaderRecord(m) {
-  return m.memberRole === 'LEADER' && m.status === 1
-}
-
-function clubOf(clubId) {
-  return clubs.value.find((c) => c.clubId === clubId)
+  return m.memberRole === 'LEADER' && m.status === 1 && m.clubStatus === 1
 }
 
 function fmtTime(t) {
-  return (t || '').replace('T', ' ').slice(0, 16)
+  return t ? String(t).replace('T', ' ').slice(0, 16) : '—'
 }
 
-/** 我的成员状态: 0待审核 1正式成员 2已拒绝 3已退出（文档表 2-13） */
 function myStatusTag(status) {
   const map = {
     0: { type: 'warning', text: '待审核' },
@@ -151,6 +159,7 @@ function clubStatusTag(status) {
     0: { type: 'warning', text: '待审核' },
     1: { type: 'success', text: '已成立' },
     2: { type: 'info', text: '已注销' },
+    3: { type: 'danger', text: '已驳回' },
   }
   return map[status] ?? { type: 'info', text: '—' }
 }
@@ -174,13 +183,6 @@ async function load() {
   } finally {
     loading.value = false
   }
-  // 补充社团状态（列表接口匿名可访问，失败不影响主数据）
-  try {
-    const data = await listClubs({ page: 1, size: 100 })
-    clubs.value = data.rows || []
-  } catch (e) {
-    /* 忽略 */
-  }
 }
 
 function goClub(clubId) {
@@ -202,31 +204,6 @@ onMounted(() => {
   min-height: 100vh;
   background: #f0f2f5;
 }
-.topbar {
-  background: #fff;
-  border-bottom: 1px solid #e4e7ed;
-  position: sticky;
-  top: 0;
-  z-index: 10;
-}
-.topbar-inner {
-  max-width: 900px;
-  margin: 0 auto;
-  padding: 0 24px;
-  height: 56px;
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
-.crumb {
-  color: #909399;
-  font-size: 14px;
-  flex: 1;
-}
-.welcome {
-  color: #606266;
-}
-
 .main {
   max-width: 900px;
   margin: 0 auto;

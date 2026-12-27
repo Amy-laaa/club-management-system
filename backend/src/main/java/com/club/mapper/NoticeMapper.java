@@ -92,4 +92,7 @@ public interface NoticeMapper {
     /** 是否该社团正式成员(status = 1), 用于本社团公告的可见性判断 */
     @Select("SELECT COUNT(*) FROM t_membership WHERE user_id = #{userId} AND club_id = #{clubId} AND status = 1")
     int countMember(@Param("userId") Long userId, @Param("clubId") Long clubId);
+
+    @Select("SELECT COUNT(*) FROM t_club WHERE status=1 AND club_id=#{club} AND leader_id=#{uid}")
+    int leads(@Param("uid") Long uid,@Param("club") Long club);
 }

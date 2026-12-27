@@ -1,15 +1,5 @@
 <template>
   <div class="checkin-page">
-    <header class="topbar">
-      <div class="topbar-inner">
-        <el-button text @click="$router.push('/activityList')">← 活动列表</el-button>
-        <span class="crumb">活动签到核销</span>
-        <div class="topbar-right">
-          <span class="welcome">{{ userStore.realName }}</span>
-        </div>
-      </div>
-    </header>
-
     <main class="main">
       <!-- 活动选择 + 凭证码输入 -->
       <el-card shadow="never" class="op-card">
@@ -69,11 +59,8 @@
 
         <el-table :data="registrations" v-loading="loadingRegs" size="small">
           <el-table-column prop="activityTitle" label="活动" min-width="140" show-overflow-tooltip />
-          <el-table-column label="凭证码" width="180">
-            <template #default="{ row }">
-              <span class="code">{{ row.voucherCode }}</span>
-            </template>
-          </el-table-column>
+          <el-table-column prop="realName" label="姓名" width="110" />
+          <el-table-column prop="regId" label="报名编号" width="100" />
           <el-table-column label="状态" width="90">
             <template #default="{ row }">
               <el-tag :type="statusTag(row.status).type" size="small">
@@ -100,14 +87,10 @@
 <script setup>
 import { onMounted, ref, watch } from 'vue'
 import { ElMessage } from 'element-plus'
-import {
-  checkinActivity,
-  listActivityRegistrations,
-} from '../api/activity'
-import { listActivities } from '../api/activity'
-import { useUserStore } from '../stores/user'
-
-const userStore = useUserStore()
+import { checkinActivity, listActivityRegistrations } from '../api/activity'
+import request from '../api/request'
+import { useRoute } from 'vue-router'
+const route = useRoute()
 
 const myActivities = ref([])
 const loadingActs = ref(false)
@@ -123,8 +106,11 @@ const regStatus = ref(0)
 async function loadActivities() {
   loadingActs.value = true
   try {
-    const data = await listActivities({ page: 1, size: 50 })
-    myActivities.value = data.rows || []
+    const data = await request.get('/club/managed-activities')
+    myActivities.value = data.filter((a) => [1, 2, 3].includes(a.status))
+    selectedActivityId.value =
+      myActivities.value.find((a) => a.activityId === Number(route.query.id))?.activityId ||
+      myActivities.value[0]?.activityId
   } catch (e) {
     myActivities.value = []
   } finally {
@@ -199,30 +185,6 @@ onMounted(loadActivities)
 .checkin-page {
   min-height: 100vh;
   background: #f0f2f5;
-}
-.topbar {
-  background: #fff;
-  border-bottom: 1px solid #e4e7ed;
-  position: sticky;
-  top: 0;
-  z-index: 10;
-}
-.topbar-inner {
-  max-width: 900px;
-  margin: 0 auto;
-  padding: 0 24px;
-  height: 56px;
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
-.crumb {
-  color: #909399;
-  font-size: 14px;
-  flex: 1;
-}
-.welcome {
-  color: #606266;
 }
 .main {
   max-width: 900px;

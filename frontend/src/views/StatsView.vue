@@ -1,39 +1,17 @@
 <template>
   <div class="stats">
-    <!-- 顶栏 -->
-    <header class="topbar">
-      <h1 class="logo">校园社团管理</h1>
-      <nav class="nav">
-        <router-link to="/clubList"><el-button text>社团</el-button></router-link>
-        <router-link to="/activityList"><el-button text>活动</el-button></router-link>
-        <router-link to="/notice"><el-button text>公告</el-button></router-link>
-        <router-link v-if="isAdmin" to="/applyList"><el-button text>审批工作台</el-button></router-link>
-      </nav>
-      <div class="topbar-right">
-        <template v-if="userStore.isLogin">
-          <span class="welcome">{{ userStore.realName }}</span>
-          <el-button text @click="logout">退出</el-button>
-        </template>
-        <template v-else>
-          <router-link to="/login"><el-button text>登录</el-button></router-link>
-        </template>
-      </div>
-    </header>
-
     <main class="content" v-loading="loading">
       <div class="page-head">
         <div>
           <h2>数据统计看板</h2>
-          <p class="tip">社团活跃度 / 活动参与率 / 场地使用率三组指标（社联管理员视图）</p>
+          <p class="tip">社团活跃度、活动效果和场地使用情况</p>
         </div>
-        <el-button type="primary" :disabled="!isAdmin" @click="doExport">
-          导出 CSV 报表
-        </el-button>
+        <el-button type="primary" :disabled="!isAdmin" @click="doExport"> 导出 CSV 报表 </el-button>
       </div>
 
       <el-alert
         v-if="!isAdmin"
-        title="统计报表仅社联管理员可查看，请用 20260002 账号体验"
+        title="统计报表仅社联管理员可查看，请用 拥有相应权限的账号登录"
         type="warning"
         show-icon
         :closable="false"
@@ -52,14 +30,14 @@
         </el-card>
 
         <el-card shadow="never" class="metric-card">
-          <div class="metric-title">活动参与率</div>
+          <div class="metric-title">到场率</div>
           <div class="metric-main">
-            <span class="metric-value">{{ pct(s.activityStats.avgSignupRate) }}</span>
-            <span class="metric-unit">签到 / 名额</span>
+            <span class="metric-value">{{ rate(s.activityStats.attendance) }}</span>
+            <span class="metric-unit">签到 / 有效报名</span>
           </div>
           <div class="metric-desc">
             共 {{ s.activityStats.total }} 场活动，本月 {{ s.activityStats.monthCount }} 场 ·
-            {{ s.activityStats.checkedInTotal }}/{{ s.activityStats.capacityTotal }} 人
+            {{ s.activityStats.checkedInTotal }}/{{ s.activityStats.registered }} 人
           </div>
         </el-card>
 
@@ -77,6 +55,32 @@
       </div>
 
       <!-- ============ 明细榜 ============ -->
+      <section class="sheet">
+        <h3>活动效果</h3>
+        <div class="action-line">
+          <span
+            >报名率　<b>{{ rate(s.activityStats.avgSignupRate) }}</b></span
+          >
+          <span
+            >名额利用率　<b>{{ rate(s.activityStats.utilization) }}</b></span
+          >
+          <span
+            >评价　<b>{{ s.activityStats.reviewCount || 0 }} 条</b></span
+          >
+          <span
+            >平均评分　<b>{{ s.activityStats.average ?? '暂无数据' }}</b></span
+          >
+          <span
+            >满意度　<b>{{
+              s.activityStats.satisfaction == null ? '暂无数据' : s.activityStats.satisfaction + '%'
+            }}</b></span
+          >
+        </div>
+        <p class="subtle">
+          报名率、到场率和名额利用率仅统计签到窗口已关闭的有效活动。满意度按全部评价中 4
+          星及以上占比计算。
+        </p>
+      </section>
       <div class="tables">
         <el-card shadow="never">
           <template #header>社团活跃度 TOP</template>
@@ -129,18 +133,19 @@ const loading = ref(false)
 const emptyStats = () => ({
   clubStats: { activeClubs: 0, total: 0, avgMembers: 0, top3: [] },
   activityStats: { total: 0, monthCount: 0, avgSignupRate: 0, capacityTotal: 0, checkedInTotal: 0 },
-  venueStats: { total: 0, usageRate: 0, usedSlots: 0, slotsTotal: 0, windowDays: 30, top3: [] }
+  venueStats: { total: 0, usageRate: 0, usedSlots: 0, slotsTotal: 0, windowDays: 30, top3: [] },
 })
 const s = ref(emptyStats())
 
+const rate = (v) => (v == null ? '暂无数据' : pct(v * 100, 2))
 function pct(v, digits = 1) {
   return `${Number(v || 0).toFixed(digits)}%`
 }
 
 // 场地使用强度：以榜首场地为 100% 做相对刻度
 function strength(usedSlots) {
-  const max = Math.max(1, ...(s.value.venueStats.top3 || []).map(x => x.usedSlots || 0))
-  return Math.round((usedSlots || 0) / max * 100)
+  const max = Math.max(1, ...(s.value.venueStats.top3 || []).map((x) => x.usedSlots || 0))
+  return Math.round(((usedSlots || 0) / max) * 100)
 }
 
 async function load() {
@@ -165,11 +170,6 @@ async function doExport() {
   }
 }
 
-function logout() {
-  userStore.logout()
-  router.push('/login')
-}
-
 onMounted(() => {
   if (!userStore.isLogin) {
     ElMessage.warning('请先登录')
@@ -185,23 +185,6 @@ onMounted(() => {
   min-height: 100vh;
   background: #f5f7fa;
 }
-.topbar {
-  display: flex;
-  align-items: center;
-  gap: 24px;
-  background: #fff;
-  padding: 0 24px;
-  height: 56px;
-  border-bottom: 1px solid #e4e7ed;
-}
-.logo {
-  font-size: 18px;
-  margin: 0 32px 0 0;
-  color: #409eff;
-}
-.nav { display: flex; gap: 4px; }
-.topbar-right { margin-left: auto; display: flex; align-items: center; gap: 8px; }
-.welcome { color: #606266; font-size: 14px; }
 .content {
   max-width: 1200px;
   margin: 0 auto;
@@ -213,8 +196,14 @@ onMounted(() => {
   justify-content: space-between;
   margin-bottom: 16px;
 }
-.page-head h2 { margin: 0 0 4px; }
-.tip { color: #909399; font-size: 13px; margin: 0; }
+.page-head h2 {
+  margin: 0 0 4px;
+}
+.tip {
+  color: #909399;
+  font-size: 13px;
+  margin: 0;
+}
 .cards {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -222,9 +211,15 @@ onMounted(() => {
   margin-bottom: 16px;
 }
 @media (max-width: 900px) {
-  .cards { grid-template-columns: 1fr; }
+  .cards {
+    grid-template-columns: 1fr;
+  }
 }
-.metric-title { color: #909399; font-size: 13px; margin-bottom: 8px; }
+.metric-title {
+  color: #909399;
+  font-size: 13px;
+  margin-bottom: 8px;
+}
 .metric-main {
   display: flex;
   align-items: baseline;
@@ -235,7 +230,10 @@ onMounted(() => {
   font-weight: 700;
   color: #409eff;
 }
-.metric-unit { color: #909399; font-size: 13px; }
+.metric-unit {
+  color: #909399;
+  font-size: 13px;
+}
 .metric-desc {
   margin-top: 8px;
   color: #606266;
@@ -248,6 +246,8 @@ onMounted(() => {
   gap: 16px;
 }
 @media (max-width: 900px) {
-  .tables { grid-template-columns: 1fr; }
+  .tables {
+    grid-template-columns: 1fr;
+  }
 }
 </style>
